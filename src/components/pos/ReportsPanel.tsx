@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { dayKey, peso, pos, salesForDate, usePos, type Currency, type Order } from "@/lib/pos-store";
+import { CURRENCIES, dayKey, isUnpaidOrder, peso, pos, salesForDate, usePos, type Order } from "@/lib/pos-store";
 import { OrderMetadata } from "./OrderMetadata";
 
 export function ReportsPanel({ onClose }: { onClose: () => void }) {
@@ -25,8 +25,9 @@ export function ReportsPanel({ onClose }: { onClose: () => void }) {
   const [printing, setPrinting] = useState(false);
   const reportDate = tab === "End of Day" ? new Date() : date;
   const daily = salesForDate(orders, reportDate);
-  const reportOrders = tab === "Latest Transactions" ? orders : daily.transactions;
-  const currencies: Currency[] = ["PHP", "USD"];
+  const paidOrders = orders.filter((o) => !isUnpaidOrder(o));
+  const reportOrders = tab === "Latest Transactions" ? paidOrders : daily.transactions;
+  const currencies = CURRENCIES;
   function printReport() {
     const originalTitle = document.title;
     document.title = `${store.name} — EOD ${dayKey(reportDate)}`;
@@ -61,5 +62,5 @@ function TransactionList({ orders, expandAll = false }: { orders: Order[]; expan
   const [expanded, setExpanded] = useState<string | null>(null);
   const { t, tv } = useT();
   const format = useFormat();
-  return <div className="divide-y border-y">{orders.map((o) => <div key={o.id} className="py-3"><Button variant="ghost" className="h-auto w-full justify-between gap-3 whitespace-normal px-0 py-1 text-start" onClick={() => setExpanded(expanded === o.id ? null : o.id)} aria-expanded={expanded === o.id}><span className="min-w-0"><span className="block font-semibold">{t("order", { n: o.number })}</span><span className="block text-xs font-normal text-muted-foreground">{format(o.createdAt, "MMM d, h:mm a")} · {t("items", { n: o.lines.reduce((s, l) => s + l.qty, 0) })} · {tv(o.method)}</span></span><span className="shrink-0 font-display font-bold tabular">{peso(o.total, o.currency ?? "PHP")}</span></Button>{(expandAll || expanded === o.id) && <div className="mt-2 space-y-1 border-s-2 border-primary ps-3 text-sm"><OrderMetadata order={o} />{o.lines.map((l, i) => <div key={i} className="flex justify-between gap-3"><div className="min-w-0"><span>{l.qty} × {l.name}</span>{l.note && <p dir="auto" className="whitespace-pre-wrap break-words text-start text-xs font-medium text-muted-foreground">{t("specialRequest")}: {l.note}</p>}</div><span className="shrink-0 tabular">{peso(l.qty * l.price, o.currency ?? "PHP")}</span></div>)}<p className="pt-2 text-xs text-muted-foreground">{t("discount")} {peso(o.discount, o.currency ?? "PHP")} · {t("tax")} {peso(o.tax, o.currency ?? "PHP")}</p></div>}</div>)}{!orders.length && <div className="py-16 text-center"><ReceiptText className="mx-auto mb-3 size-9 text-muted-foreground" /><p className="text-sm text-muted-foreground">{t("noTransactions")}</p></div>}</div>;
+  return <div className="divide-y border-y">{orders.map((o) => <div key={o.id} className="py-3"><Button variant="ghost" className="h-auto w-full justify-between gap-3 whitespace-normal px-0 py-1 text-start" onClick={() => setExpanded(expanded === o.id ? null : o.id)} aria-expanded={expanded === o.id}><span className="min-w-0"><span className="block font-semibold">{t("order", { n: o.number })}</span><span className="block text-xs font-normal text-muted-foreground">{format(o.paidAt ?? o.createdAt, "MMM d, h:mm a")} · {t("items", { n: o.lines.reduce((s, l) => s + l.qty, 0) })} · {tv(o.method)}</span></span><span className="shrink-0 font-display font-bold tabular">{peso(o.total, o.currency ?? "PHP")}</span></Button>{(expandAll || expanded === o.id) && <div className="mt-2 space-y-1 border-s-2 border-primary ps-3 text-sm"><OrderMetadata order={o} />{o.lines.map((l, i) => <div key={i} className="flex justify-between gap-3"><div className="min-w-0"><span>{l.qty} × {l.name}</span>{l.addons && l.addons.length > 0 && <p dir="auto" className="text-start text-xs font-medium text-muted-foreground">{l.addons.map((a) => a.price > 0 ? `${a.label} (+${peso(a.price, o.currency ?? "PHP")})` : a.label).join(", ")}</p>}{l.note && <p dir="auto" className="whitespace-pre-wrap break-words text-start text-xs font-medium text-muted-foreground">{t("specialRequest")}: {l.note}</p>}</div><span className="shrink-0 tabular">{peso(l.qty * l.price, o.currency ?? "PHP")}</span></div>)}<p className="pt-2 text-xs text-muted-foreground">{t("discount")} {peso(o.discount, o.currency ?? "PHP")} · {t("tax")} {peso(o.tax, o.currency ?? "PHP")}</p></div>}</div>)}{!orders.length && <div className="py-16 text-center"><ReceiptText className="mx-auto mb-3 size-9 text-muted-foreground" /><p className="text-sm text-muted-foreground">{t("noTransactions")}</p></div>}</div>;
 }

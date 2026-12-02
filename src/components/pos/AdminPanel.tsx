@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { peso, pos, usePos, validAdminPin, type Product, type Category, type Currency } from "@/lib/pos-store";
+import { getSpecialRequests, getVatRate, peso, pos, usePos, validAdminPin, vatPercent, type Product, type Category, type Currency, type SpecialRequestPreset } from "@/lib/pos-store";
 
 const sections = [
   { name: "Store Details", icon: Building2 },
@@ -109,12 +109,44 @@ function SettingsForm() {
   const { t, dir } = useT();
   const settings = usePos((s) => s.settings);
   const [draft, setDraft] = useState(settings);
+  const [vatPct, setVatPct] = useState(() => String(vatPercent(getVatRate(settings))));
+  const [requests, setRequests] = useState<SpecialRequestPreset[]>(() => getSpecialRequests(settings));
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
-  return <form className="max-w-lg space-y-6" onSubmit={(e) => { e.preventDefault(); const options = draft.paymentOptions.map((p) => p.trim()); if (!options.length || options.some((p) => !p) || new Set(options.map((p) => p.toLowerCase())).size !== options.length) { setError(t("paymentError")); return; } pos.updateSettings({ ...draft, paymentOptions: options }); setSaved(true); setError(""); }}>
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const options = draft.paymentOptions.map((p) => p.trim());
+    if (!options.length || options.some((p) => !p) || new Set(options.map((p) => p.toLowerCase())).size !== options.length) { setError(t("paymentError")); return; }
+    const parsedVat = Number(vatPct);
+    if (!vatPct.trim() || !Number.isFinite(parsedVat) || parsedVat < 0 || parsedVat > 100) { setError(t("vatError")); return; }
+    const cleanReqs = requests.map((r) => ({ ...r, label: r.label.trim(), price: Number(r.price) }));
+    if (cleanReqs.some((r) => !r.label || !Number.isFinite(r.price) || r.price < 0) || new Set(cleanReqs.map((r) => r.label.toLowerCase())).size !== cleanReqs.length) { setError(t("requestPresetError")); return; }
+    pos.updateSettings({ ...draft, paymentOptions: options, vatRate: parsedVat / 100, specialRequests: cleanReqs });
+    setSaved(true); setError("");
+  }
+  return <form className="max-w-lg space-y-6" onSubmit={submit}>
     <div className="flex items-center justify-between border-b pb-4"><label htmlFor="discount-enabled" className="text-sm font-medium">{t("itemDiscounts")}</label><Switch id="discount-enabled" checked={draft.itemDiscounts} onCheckedChange={(itemDiscounts) => { setDraft({ ...draft, itemDiscounts }); setSaved(false); }} /></div>
-    <label className="block space-y-2 text-sm font-medium">{t("currency")}<Select dir={dir} value={draft.currency} onValueChange={(currency: Currency) => { setDraft({ ...draft, currency }); setSaved(false); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="PHP">PHP / ₱</SelectItem><SelectItem value="USD">USD / $</SelectItem></SelectContent></Select></label>
+    <label className="block space-y-2 text-sm font-medium">{t("currency")}<Select dir={dir} value={draft.currency} onValueChange={(currency: Currency) => { setDraft({ ...draft, currency }); setSaved(false); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="PHP">PHP / ₱</SelectItem><SelectItem value="USD">USD / $</SelectItem><SelectItem value="SAR">SAR / ﷼</SelectItem></SelectContent></Select></label>
+    <div className="space-y-2 border-b pb-4">
+      <label htmlFor="vat-rate" className="block text-sm font-medium">{t("vatRateSetting")}</label>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input id="vat-rate" type="number" min="0" max="100" step="0.5" value={vatPct} onChange={(e) => { setVatPct(e.target.value); setSaved(false); }} className="w-28 tabular" />
+        <Button type="button" variant={vatPct === "12" ? "default" : "outline"} size="sm" onClick={() => { setVatPct("12"); setSaved(false); }}>{t("vatPhPreset")}</Button>
+        <Button type="button" variant={vatPct === "15" ? "default" : "outline"} size="sm" onClick={() => { setVatPct("15"); setSaved(false); }}>{t("vatSaPreset")}</Button>
+      </div>
+    </div>
     <div className="space-y-3"><h3 className="text-sm font-semibold">{t("paymentOptions")}</h3>{draft.paymentOptions.map((option, i) => <div key={i} className="flex gap-2"><Input dir="auto" aria-label={t("paymentOption", { n: i + 1 })} value={option} maxLength={40} onChange={(e) => { setDraft({ ...draft, paymentOptions: draft.paymentOptions.map((p, j) => j === i ? e.target.value : p) }); setSaved(false); }} /><Button type="button" variant="ghost" size="icon" aria-label={t("removePaymentOption", { n: i + 1 })} title={t("removePaymentOption", { n: i + 1 })} onClick={() => { setDraft({ ...draft, paymentOptions: draft.paymentOptions.filter((_, j) => j !== i) }); setSaved(false); }}><Trash2 /></Button></div>)}<Button type="button" variant="outline" onClick={() => { setDraft({ ...draft, paymentOptions: [...draft.paymentOptions, ""] }); setSaved(false); }}><Plus />{t("addPaymentOption")}</Button></div>
+    <div className="space-y-3 border-t pt-4">
+      <h3 className="text-sm font-semibold">{t("specialRequestPresets")}</h3>
+      {requests.map((req, i) => (
+        <div key={req.id} className="flex gap-2">
+          <Input dir="auto" aria-label={t("requestLabel")} placeholder={t("requestLabel")} value={req.label} maxLength={50} onChange={(e) => { setRequests(requests.map((r, j) => j === i ? { ...r, label: e.target.value } : r)); setSaved(false); }} className="min-w-0 flex-1" />
+          <Input type="number" min="0" step="0.01" aria-label={t("requestPrice")} placeholder="0" value={req.price} onChange={(e) => { setRequests(requests.map((r, j) => j === i ? { ...r, price: Number(e.target.value) } : r)); setSaved(false); }} className="w-24 tabular" />
+          <Button type="button" variant="ghost" size="icon" aria-label={t("removeRequestPreset", { n: i + 1 })} onClick={() => { setRequests(requests.filter((_, j) => j !== i)); setSaved(false); }}><Trash2 /></Button>
+        </div>
+      ))}
+      <Button type="button" variant="outline" onClick={() => { setRequests([...requests, { id: crypto.randomUUID(), label: "", price: 0 }]); setSaved(false); }}><Plus />{t("addRequestPreset")}</Button>
+    </div>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <div className="flex items-center gap-3"><Button type="submit"><Save />{t("saveSettings")}</Button>{saved && <span role="status" className="text-sm text-success">{t("saved")}</span>}</div>
   </form>;

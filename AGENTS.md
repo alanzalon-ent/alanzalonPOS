@@ -36,3 +36,4 @@ use the editor.
 - Reports include paid checkouts regardless of kitchen status; gross sales are pre-discount, pre-tax subtotals and collected amounts are final totals.
 - Keep order metadata in the existing shared POS store and persisted cart/held/paid records; require an explicit type for new checkouts while displaying legacy missing types as unspecified so old sales remain accessible without inventing history.
 - Translate interface labels through the shared dictionary while preserving stored business values; hydrate the device language after mount and use logical layout directions to avoid changing sales data or SSR output.
+- Store configurable VAT rate and admin-managed special request presets (with add-on prices) in POS settings; record paymentStatus ("Paid" | "Unpaid") on orders so advance kitchen orders deduct stock once when sent and remain excluded from sales reports until settled.

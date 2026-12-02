@@ -1,25 +1,28 @@
 import { useState } from "react";
 import { Banknote, CreditCard, Smartphone, X, CheckCircle2 } from "lucide-react";
-import { peso, pos, usePos, type Order, type PaymentMethod } from "@/lib/pos-store";
+import { peso, pos, TAX_RATE, usePos, vatPercent, type Order, type PaymentMethod } from "@/lib/pos-store";
 import { Button } from "@/components/ui/button";
 import { OrderMetadata } from "./OrderMetadata";
 import { useT } from "@/lib/i18n";
 
-export function CheckoutModal({ total, onClose }: { total: number; onClose: () => void }) {
+export function CheckoutModal({ total, orderToSettle, onClose }: { total?: number; orderToSettle?: Order; onClose: () => void }) {
   const settings = usePos((s) => s.settings);
   const { t, tv } = useT();
   const store = usePos((s) => s.store);
   const orderType = usePos((s) => s.orderType);
   const pagerNumber = usePos((s) => s.pagerNumber);
+  const amount = orderToSettle ? orderToSettle.total : (total ?? 0);
+  const displayCurrency = orderToSettle?.currency ?? settings.currency;
   const methods = settings.paymentOptions.map((id) => ({ id, icon: id.toLowerCase() === "cash" ? Banknote : id.toLowerCase() === "card" ? CreditCard : Smartphone }));
   const [method, setMethod] = useState<PaymentMethod>(settings.paymentOptions[0] ?? "Cash");
   const [tendered, setTendered] = useState("");
   const [receipt, setReceipt] = useState<Order | null>(null);
   const cash = parseFloat(tendered) || 0;
-  const change = cash - total;
+  const change = cash - amount;
   const cashPayment = method.toLowerCase() === "cash";
-  const canPay = Boolean(orderType) && settings.paymentOptions.includes(method) && (!cashPayment || cash >= total);
-  const quick = [Math.ceil(total), Math.ceil(total / 100) * 100, Math.ceil(total / 500) * 500, 1000].filter((v, i, a) => a.indexOf(v) === i && v >= total);
+  const canPay = Boolean(orderToSettle || orderType) && settings.paymentOptions.includes(method) && (!cashPayment || cash >= amount);
+  const quick = [Math.ceil(amount), Math.ceil(amount / 100) * 100, Math.ceil(amount / 500) * 500, 1000].filter((v, i, a) => a.indexOf(v) === i && v >= amount);
+  const receiptCurrency = receipt?.currency ?? displayCurrency;
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-shell/70 p-4 backdrop-blur-sm" onClick={onClose}>
@@ -29,29 +32,33 @@ export function CheckoutModal({ total, onClose }: { total: number; onClose: () =
             <CheckCircle2 className="mx-auto size-14 text-success" />
             <h2 className="mt-3 font-display text-xl font-semibold">{t("paymentSuccessful")}</h2>
             <p className="mt-1 font-semibold">{store.name}</p>
-            <p className="text-sm text-muted-foreground">{t("sentToKitchen", { n: receipt.number })}</p>
+            <p className="text-sm text-muted-foreground">{orderToSettle ? t("orderSettled", { n: receipt.number }) : t("sentToKitchen", { n: receipt.number })}</p>
             <div className="mt-5 space-y-1 rounded-xl border border-dashed p-4 text-start text-sm tabular">
               <OrderMetadata order={receipt} />
               {receipt.lines.map((l, i) => (
-                <div key={i}><div className="flex justify-between gap-3"><span>{l.qty}× {l.name}</span><span>{peso(l.qty * l.price)}</span></div>{l.note && <p dir="auto" className="whitespace-pre-wrap break-words text-start text-xs font-medium text-muted-foreground">{t("specialRequest")}: {l.note}</p>}</div>
+                <div key={i}>
+                  <div className="flex justify-between gap-3"><span>{l.qty}× {l.name}</span><span>{peso(l.qty * l.price, receiptCurrency)}</span></div>
+                  {l.addons && l.addons.length > 0 && <p dir="auto" className="text-start text-xs font-medium text-muted-foreground">{l.addons.map((a) => a.price > 0 ? `${a.label} (+${peso(a.price, receiptCurrency)})` : a.label).join(", ")}</p>}
+                  {l.note && <p dir="auto" className="whitespace-pre-wrap break-words text-start text-xs font-medium text-muted-foreground">{t("specialRequest")}: {l.note}</p>}
+                </div>
               ))}
               <div className="my-2 border-t border-dashed" />
-              {receipt.discount > 0 && <div className="flex justify-between text-muted-foreground"><span>{t("discount")}</span><span>−{peso(receipt.discount)}</span></div>}
-              {receipt.tax > 0 && <div className="flex justify-between text-muted-foreground"><span>{t("vat12")}</span><span>{peso(receipt.tax)}</span></div>}
-              <div className="flex justify-between font-bold"><span>{t("total")}</span><span>{peso(receipt.total)}</span></div>
-              <div className="flex justify-between text-muted-foreground"><span>{tv(receipt.method)}</span><span>{peso(receipt.tendered)}</span></div>
-              {receipt.change > 0 && <div className="flex justify-between font-semibold text-success"><span>{t("change")}</span><span>{peso(receipt.change)}</span></div>}
+              {receipt.discount > 0 && <div className="flex justify-between text-muted-foreground"><span>{t("discount")}</span><span>−{peso(receipt.discount, receiptCurrency)}</span></div>}
+              {receipt.tax > 0 && <div className="flex justify-between text-muted-foreground"><span>{t("vatRateLabel", { rate: vatPercent(receipt.taxRate ?? TAX_RATE) })}</span><span>{peso(receipt.tax, receiptCurrency)}</span></div>}
+              <div className="flex justify-between font-bold"><span>{t("total")}</span><span>{peso(receipt.total, receiptCurrency)}</span></div>
+              <div className="flex justify-between text-muted-foreground"><span>{tv(receipt.method)}</span><span>{peso(receipt.tendered, receiptCurrency)}</span></div>
+              {receipt.change > 0 && <div className="flex justify-between font-semibold text-success"><span>{t("change")}</span><span>{peso(receipt.change, receiptCurrency)}</span></div>}
             </div>
             <Button onClick={onClose} className="mt-5 h-auto w-full py-3 font-semibold">{t("newSale")}</Button>
           </div>
         ) : (
           <>
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-semibold">{t("charge")}</h2>
+              <h2 className="font-display text-lg font-semibold">{orderToSettle ? t("settleOrder", { n: orderToSettle.number }) : t("charge")}</h2>
               <Button variant="ghost" size="icon" onClick={onClose} aria-label={t("close")}><X /></Button>
             </div>
-            <div className="mt-2 font-display text-4xl font-bold tabular">{peso(total)}</div>
-            <div className="mt-3"><OrderMetadata order={{ orderType, pagerNumber }} /></div>
+            <div className="mt-2 font-display text-4xl font-bold tabular">{peso(amount, displayCurrency)}</div>
+            <div className="mt-3"><OrderMetadata order={orderToSettle ?? { orderType, pagerNumber }} /></div>
             <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {methods.map(({ id, icon: Icon }) => (
                 <Button variant="outline" key={id} onClick={() => setMethod(id)}
@@ -66,10 +73,10 @@ export function CheckoutModal({ total, onClose }: { total: number; onClose: () =
                 <input id="tendered" inputMode="decimal" autoFocus value={tendered} onChange={(e) => setTendered(e.target.value.replace(/[^\d.]/g, ""))}
                   placeholder="0.00" className="mt-1 w-full rounded-xl border bg-background px-4 py-3 font-display text-2xl tabular outline-none focus:ring-2 focus:ring-ring" />
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {quick.map((v) => <Button variant="secondary" key={v} onClick={() => setTendered(String(v))} className="tabular">{peso(v)}</Button>)}
+                  {quick.map((v) => <Button variant="secondary" key={v} onClick={() => setTendered(String(v))} className="tabular">{peso(v, displayCurrency)}</Button>)}
                 </div>
                 <div className={`mt-4 flex justify-between rounded-xl px-4 py-3 font-semibold tabular ${change >= 0 && cash > 0 ? "bg-success/10 text-success" : "bg-muted text-muted-foreground"}`}>
-                  <span>{t("change")}</span><span>{cash > 0 ? peso(Math.max(0, change)) : "—"}</span>
+                  <span>{t("change")}</span><span>{cash > 0 ? peso(Math.max(0, change), displayCurrency) : "—"}</span>
                 </div>
               </div>
             ) : (
@@ -77,7 +84,7 @@ export function CheckoutModal({ total, onClose }: { total: number; onClose: () =
                 {t("payment", { m: tv(method) })}
               </p>
             )}
-            <Button disabled={!canPay} onClick={() => setReceipt(pos.checkout(method, cash))}
+            <Button disabled={!canPay} onClick={() => setReceipt(orderToSettle ? pos.settleOrder(orderToSettle.id, method, cash) : pos.checkout(method, cash))}
               className="mt-5 h-auto w-full bg-success py-4 text-lg font-bold text-success-foreground shadow-charge hover:bg-success/90">
               {t("confirmPayment")}
             </Button>

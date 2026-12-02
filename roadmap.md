@@ -15,4 +15,9 @@
 - [x] Verify language persistence, unchanged checkout calculations, and Arabic/English desktop and phone screens.
 - [x] Run tests (21 passed) and check preview errors (build OK); commit the update.
 - Standalone Node production build was not rerun in this task; preview build and browser flows passed.
-- Advance ordering remains deferred for future work.
+
+## Planned features: SAR & 15% VAT, Special Request Popover & Add-ons, Advance Ordering
+- [x] Add SAR currency and configurable VAT rate (12% PH / 15% KSA presets) in POS settings without altering historical orders.
+- [x] Replace inline cart notes with click-to-open Special Request dialog featuring admin-configured presets with optional add-on charges plus custom free-text note.
+- [x] Add Advance Ordering ("Send to Kitchen (Unpaid)"), KDS UNPAID badge, Cashier Unpaid Orders settlement bar, and exclude unpaid orders from sales/EOD reports until paid.
+- [x] Verify unit tests (24 passed), preview build (OK), standalone Node build (OK), and end-to-end browser flows (desktop & mobile, EN & AR).

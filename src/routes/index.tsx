@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Search, Minus, Plus, Trash2, PauseCircle, XCircle, ShoppingBag } from "lucide-react";
+import { Search, Minus, Plus, Trash2, PauseCircle, XCircle, ShoppingBag, ChefHat, SlidersHorizontal } from "lucide-react";
 import { TopNav } from "@/components/pos/TopNav";
 import { CheckoutModal } from "@/components/pos/CheckoutModal";
-import { computeTotals, peso, pos, usePos, ORDER_TYPES, type Category } from "@/lib/pos-store";
+import { SpecialRequestModal } from "@/components/pos/SpecialRequestModal";
+import { computeTotals, getVatRate, isUnpaidOrder, lineUnitPrice, peso, pos, usePos, vatPercent, ORDER_TYPES, type Category, type Order } from "@/lib/pos-store";
 import { Button } from "@/components/ui/button";
 import { fetchProducts } from "@/lib/pos-api";
 import { useT } from "@/lib/i18n";
@@ -28,6 +29,7 @@ function Cashier() {
   const products = usePos((s) => s.products);
   const cart = usePos((s) => s.cart);
   const held = usePos((s) => s.held);
+  const orders = usePos((s) => s.orders);
   const discountOn = usePos((s) => s.discountOn);
   const taxOn = usePos((s) => s.taxOn);
   const settings = usePos((s) => s.settings);
@@ -36,6 +38,9 @@ function Cashier() {
   const [cat, setCat] = useState<(typeof cats)[number]>("All");
   const [q, setQ] = useState("");
   const [charging, setCharging] = useState(false);
+  const [settlingOrder, setSettlingOrder] = useState<Order | null>(null);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [kitchenBanner, setKitchenBanner] = useState<string | null>(null);
   const { t: tr } = useT();
 
   useEffect(() => { fetchProducts().then((p) => p && pos.setProducts(p)).catch(() => pos.setConnected(false)); }, []);
@@ -44,7 +49,10 @@ function Cashier() {
     const s = q.trim().toLowerCase();
     return products.filter((p) => (cat === "All" || p.category === cat) && (!s || p.name.toLowerCase().includes(s) || p.barcode.includes(s)));
   }, [products, cat, q]);
-  const t = computeTotals(cart, discountOn, taxOn);
+  const vatRate = getVatRate(settings);
+  const t = computeTotals(cart, discountOn, taxOn, vatRate);
+  const unpaidOrders = useMemo(() => orders.filter(isUnpaidOrder), [orders]);
+  const editingLine = editingItemId ? cart.find((l) => l.product.id === editingItemId) ?? null : null;
 
   const onSearchKey = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") { const hit = products.find((p) => p.barcode === q.trim()); if (hit) { pos.add(hit); setQ(""); } }
@@ -110,30 +118,57 @@ function Cashier() {
               ))}
             </div>
           )}
+          {unpaidOrders.length > 0 && (
+            <div className="border-b bg-destructive/10 px-4 py-2">
+              <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-destructive">{tr("unpaidOrders")} ({unpaidOrders.length})</p>
+              <div className="flex gap-2 overflow-x-auto pb-0.5">
+                {unpaidOrders.map((o) => (
+                  <button key={o.id} type="button" onClick={() => setSettlingOrder(o)}
+                    className="shrink-0 rounded-lg border border-destructive/30 bg-card px-3 py-1.5 text-xs font-semibold text-foreground shadow-card transition hover:border-destructive">
+                    #{o.number} · {peso(o.total, o.currency ?? settings.currency)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="max-h-56 flex-1 overflow-y-auto px-4 lg:max-h-none">
             {!cart.length ? (
               <div className="flex flex-col items-center py-10 text-muted-foreground"><ShoppingBag className="size-10 opacity-40" /><p className="mt-2 text-sm">{tr("tapToAdd")}</p></div>
-            ) : cart.map(({ product: p, qty, note }) => (
-              <div key={p.id} className="flex items-center gap-3 border-b py-3 last:border-0">
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{p.name}</div>
-                   <div className="text-xs text-muted-foreground tabular">{peso(p.price)} · <span className="font-semibold text-foreground">{peso(p.price * qty)}</span></div>
-                   <label htmlFor={`item-note-${p.id}`} className="mt-2 block text-xs text-muted-foreground">{tr("itemNote")}</label>
-                   <textarea id={`item-note-${p.id}`} aria-label={tr("specialRequestFor", { name: p.name })} dir="auto" rows={2} value={note ?? ""} onChange={(e) => pos.setItemNote(p.id, e.target.value)} className="mt-1 w-full resize-y rounded-lg border bg-background px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-ring" />
+            ) : cart.map((line) => {
+              const { product: p, qty, addons, note } = line;
+              const unitPrice = lineUnitPrice(line);
+              return (
+                <div key={p.id} className="flex items-start gap-2 border-b py-3 last:border-0">
+                  <button type="button" onClick={() => setEditingItemId(p.id)} aria-label={tr("specialRequestFor", { name: p.name })}
+                    className="min-w-0 flex-1 rounded-lg px-1.5 py-1 text-start transition hover:bg-muted/70">
+                    <div className="truncate font-medium">{p.name}</div>
+                    <div className="text-xs text-muted-foreground tabular">{peso(unitPrice)} · <span className="font-semibold text-foreground">{peso(unitPrice * qty)}</span></div>
+                    {addons && addons.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {addons.map((a) => (
+                          <span key={a.id} className="inline-flex items-center rounded-md bg-accent px-1.5 py-0.5 text-[11px] font-medium text-accent-foreground">
+                            <bdi>{a.label}</bdi>{a.price > 0 && <span className="ms-1 tabular">+{peso(a.price)}</span>}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {note && <p dir="auto" className="mt-1 line-clamp-2 whitespace-pre-wrap break-words text-xs font-medium text-primary">{note}</p>}
+                    {!addons?.length && !note && <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-muted-foreground"><SlidersHorizontal className="size-3" />{tr("tapForRequest")}</span>}
+                  </button>
+                  <div className="flex shrink-0 items-center rounded-lg bg-secondary">
+                    <button type="button" aria-label={tr("decrease")} onClick={() => pos.setQty(p.id, qty - 1)} className="p-2"><Minus className="size-4" /></button>
+                    <span className="w-6 text-center text-sm font-bold tabular">{qty}</span>
+                    <button type="button" aria-label={tr("increase")} onClick={() => pos.setQty(p.id, qty + 1)} className="p-2"><Plus className="size-4" /></button>
+                  </div>
+                  <button type="button" aria-label={tr("remove")} onClick={() => pos.remove(p.id)} className="p-1.5 text-muted-foreground hover:text-destructive"><Trash2 className="size-4" /></button>
                 </div>
-                <div className="flex items-center rounded-lg bg-secondary">
-                  <button aria-label={tr("decrease")} onClick={() => pos.setQty(p.id, qty - 1)} className="p-2"><Minus className="size-4" /></button>
-                  <span className="w-6 text-center text-sm font-bold tabular">{qty}</span>
-                  <button aria-label={tr("increase")} onClick={() => pos.setQty(p.id, qty + 1)} className="p-2"><Plus className="size-4" /></button>
-                </div>
-                <button aria-label={tr("remove")} onClick={() => pos.remove(p.id)} className="p-1.5 text-muted-foreground hover:text-destructive"><Trash2 className="size-4" /></button>
-              </div>
-            ))}
+              );
+            })}
           </div>
           <div className="space-y-2 border-t bg-secondary/50 p-4 text-sm tabular">
             <div className="flex gap-2">
               {settings.itemDiscounts && <Toggle on={discountOn} onClick={pos.toggleDiscount}>{tr("seniorDiscount")}</Toggle>}
-              <Toggle on={taxOn} onClick={pos.toggleTax}>{tr("vat12")}</Toggle>
+              <Toggle on={taxOn} onClick={pos.toggleTax}>{tr("vatRateLabel", { rate: vatPercent(vatRate) })}</Toggle>
             </div>
             <Row label={tr("subtotal")} value={peso(t.subtotal)} />
             {discountOn && <Row label={tr("discount")} value={`−${peso(t.discount)}`} />}
@@ -146,7 +181,13 @@ function Cashier() {
               <button disabled={!cart.length} onClick={pos.hold} className="flex items-center justify-center gap-1.5 rounded-xl border bg-card py-2.5 font-semibold disabled:opacity-40"><PauseCircle className="size-4" />{tr("hold")}</button>
               <button disabled={!cart.length} onClick={pos.clear} className="flex items-center justify-center gap-1.5 rounded-xl border bg-card py-2.5 font-semibold text-destructive disabled:opacity-40"><XCircle className="size-4" />{tr("cancel")}</button>
             </div>
+            {kitchenBanner && <p role="status" className="rounded-lg bg-warning/20 px-3 py-2 text-xs font-semibold text-foreground">{kitchenBanner}</p>}
              {cart.length > 0 && !orderType && <p className="text-xs text-destructive">{tr("selectOrderType")}</p>}
+             <Button type="button" variant="outline" disabled={!cart.length || !orderType}
+               onClick={() => { const order = pos.sendToKitchen(); setKitchenBanner(tr("sentUnpaid", { n: order.number })); }}
+               className="h-auto w-full gap-2 rounded-xl border-2 border-warning bg-warning/15 py-2.5 text-sm font-bold text-foreground transition hover:bg-warning/25 disabled:opacity-40">
+               <ChefHat className="size-4" />{tr("sendToKitchen")}
+             </Button>
              <Button disabled={!cart.length || !orderType} onClick={() => setCharging(true)}
                className="h-auto w-full rounded-xl bg-success py-4 text-lg font-bold text-success-foreground shadow-charge transition enabled:hover:brightness-105 enabled:active:scale-[.99] disabled:opacity-40">
               {tr("charge")} {cart.length > 0 && peso(t.total)}
@@ -155,6 +196,8 @@ function Cashier() {
         </aside>
       </main>
       {charging && <CheckoutModal total={t.total} onClose={() => setCharging(false)} />}
+      {settlingOrder && <CheckoutModal orderToSettle={settlingOrder} onClose={() => setSettlingOrder(null)} />}
+      {editingLine && <SpecialRequestModal line={editingLine} onClose={() => setEditingItemId(null)} />}
     </div>
   );
 }

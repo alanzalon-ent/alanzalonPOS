@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { TopNav } from "@/components/pos/TopNav";
-import { pos, usePos, type Order } from "@/lib/pos-store";
+import { isUnpaidOrder, pos, usePos, type Order } from "@/lib/pos-store";
 import { OrderMetadata } from "@/components/pos/OrderMetadata";
 import { Button } from "@/components/ui/button";
 import { useT, type TKey } from "@/lib/i18n";
@@ -43,12 +43,15 @@ function KDS() {
               <div className="space-y-3">
                 {list.map((o) => (
                   <Button variant="ghost" key={o.id} onClick={() => pos.advance(o.id)} className="block h-auto w-full animate-pop whitespace-normal rounded-xl bg-card p-4 text-start shadow-card transition active:scale-[.98]">
-                    <div className="flex items-baseline justify-between">
-                      <span className="font-display text-xl font-bold">#{o.number}</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-display text-xl font-bold">#{o.number}</span>
+                        {isUnpaidOrder(o) && <span className="rounded-full bg-destructive px-2 py-0.5 text-[11px] font-bold uppercase text-destructive-foreground">{t("unpaid")}</span>}
+                      </div>
                       <span className="text-xs text-muted-foreground">{t("min", { n: Math.max(0, Math.floor((now - o.createdAt) / 60000)) })}</span>
                     </div>
                     <div className="mt-2 border-b pb-2"><OrderMetadata order={o} /></div>
-                    <ul className="mt-2 space-y-2 text-sm">{o.lines.map((l, i) => <li key={i}><b>{l.qty}×</b> {l.name}{l.note && <p dir="auto" className="mt-1 whitespace-pre-wrap break-words border-s-2 border-primary ps-2 text-start font-semibold text-accent-foreground">{t("specialRequest")}: {l.note}</p>}</li>)}</ul>
+                    <ul className="mt-2 space-y-2 text-sm">{o.lines.map((l, i) => <li key={i}><b>{l.qty}×</b> {l.name}{l.addons && l.addons.length > 0 && <div className="mt-1 flex flex-wrap gap-1">{l.addons.map((a) => <span key={a.id} className="rounded-md bg-accent px-1.5 py-0.5 text-xs font-semibold text-accent-foreground"><bdi>{a.label}</bdi></span>)}</div>}{l.note && <p dir="auto" className="mt-1 whitespace-pre-wrap break-words border-s-2 border-primary ps-2 text-start font-semibold text-accent-foreground">{t("specialRequest")}: {l.note}</p>}</li>)}</ul>
                     <div className={`mt-3 rounded-lg py-2 text-center text-sm font-bold ${c.tone} text-foreground`}>{t(c.action)}</div>
                   </Button>
                 ))}

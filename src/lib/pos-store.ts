@@ -3,29 +3,44 @@ import { patchOrderStatus, postOrder } from "./pos-api";
 
 export type Category = "Coffee" | "Non-Coffee" | "Pastries" | "Meals" | "Retail";
 export interface Product { id: string; name: string; category: Category; price: number; stock: number; barcode: string; emoji: string; }
-export interface CartLine { product: Product; qty: number; note?: string; }
+export interface SpecialRequestPreset { id: string; label: string; price: number; }
+export interface CartLine { product: Product; qty: number; note?: string; addons?: SpecialRequestPreset[]; }
 export const ORDER_TYPES = ["Dine In", "Take Out", "Delivery"] as const;
 export type OrderType = (typeof ORDER_TYPES)[number];
 export const isOrderType = (value: unknown): value is OrderType => ORDER_TYPES.some((type) => type === value);
 export const orderTypeLabel = (value: unknown) => isOrderType(value) ? value : "Not specified";
 export type PaymentMethod = string;
-export type Currency = "PHP" | "USD";
+export type PaymentStatus = "Paid" | "Unpaid";
+export const CURRENCIES = ["PHP", "USD", "SAR"] as const;
+export type Currency = (typeof CURRENCIES)[number];
+export const isCurrency = (v: unknown): v is Currency => CURRENCIES.some((c) => c === v);
 export type Language = "en" | "ar";
 export const isLanguage = (v: unknown): v is Language => v === "en" || v === "ar";
 export interface StoreDetails { name: string; owner: string; logo: string; address: string; contact: string; instagram: string; }
-export interface PosSettings { itemDiscounts: boolean; currency: Currency; paymentOptions: string[]; }
+export interface PosSettings { itemDiscounts: boolean; currency: Currency; paymentOptions: string[]; vatRate?: number; specialRequests?: SpecialRequestPreset[]; }
 export interface PersonRecord { id: string; name: string; contact: string; }
+export interface OrderLine { name: string; qty: number; price: number; addons?: SpecialRequestPreset[]; note?: string; }
 export interface Order {
-  id: string; number: number; lines: { name: string; qty: number; price: number; note?: string }[];
+  id: string; number: number; lines: OrderLine[];
   orderType?: OrderType | null; pagerNumber?: string;
-  subtotal: number; discount: number; tax: number; total: number;
+  subtotal: number; discount: number; tax: number; taxRate?: number; total: number;
   method: PaymentMethod; tendered: number; change: number;
+  paymentStatus?: PaymentStatus; paidAt?: number;
   status: "Pending" | "Preparing" | "Ready" | "Done"; createdAt: number; currency?: Currency;
 }
 export interface HeldOrder { id: string; lines: CartLine[]; at: number; orderType?: OrderType | null; pagerNumber?: string; }
 
-export const TAX_RATE = 0.12; // PH VAT
+export const TAX_RATE = 0.12; // Default VAT (configurable in Admin Settings, e.g. 0.15 for Saudi VAT)
+export const SAUDI_VAT_RATE = 0.15;
 export const DISCOUNT_RATE = 0.2; // Senior/PWD
+export const defaultSpecialRequests: SpecialRequestPreset[] = [
+  { id: "less-ice", label: "Less Ice", price: 0 },
+  { id: "no-sugar", label: "No Sugar", price: 0 },
+  { id: "less-sweet", label: "Less Sweet", price: 0 },
+  { id: "extra-hot", label: "Extra Hot", price: 0 },
+  { id: "oat-milk", label: "Oat Milk", price: 25 },
+  { id: "extra-shot", label: "Extra Shot", price: 30 },
+];
 
 const P = (id: string, name: string, category: Category, price: number, stock: number, emoji: string): Product =>
   ({ id, name, category, price, stock, emoji, barcode: `4800${id.padStart(6, "0")}` });
@@ -51,7 +66,7 @@ interface State {
 }
 const initialState: State = { products: seedProducts, cart: [], orders: [], held: [], discountOn: false, taxOn: true, connected: true, nextNumber: 101,
   store: { name: "Your Store", owner: "", logo: "", address: "", contact: "", instagram: "" },
-  settings: { itemDiscounts: true, currency: "PHP", paymentOptions: ["Cash", "GCash", "Card"] },
+  settings: { itemDiscounts: true, currency: "PHP", paymentOptions: ["Cash", "GCash", "Card"], vatRate: TAX_RATE, specialRequests: defaultSpecialRequests },
   staff: [], customers: [], closedDays: [], storageError: false, orderType: null, pagerNumber: "", language: "en",
 };
 let state: State = initialState;
@@ -72,20 +87,32 @@ export function usePos<T>(sel: (s: State) => T): T {
   return useSyncExternalStore(subscribe, () => sel(state), () => sel(state));
 }
 
-export function computeTotals(cart: CartLine[], discountOn: boolean, taxOn: boolean) {
-  const subtotal = cart.reduce((s, l) => s + l.product.price * l.qty, 0);
+export const getVatRate = (settings: Pick<PosSettings, "vatRate"> = state.settings) =>
+  typeof settings.vatRate === "number" && Number.isFinite(settings.vatRate) && settings.vatRate >= 0 && settings.vatRate <= 1 ? settings.vatRate : TAX_RATE;
+export const vatPercent = (rate: number) => Math.round(rate * 10000) / 100;
+export const getSpecialRequests = (settings: Pick<PosSettings, "specialRequests"> = state.settings): SpecialRequestPreset[] =>
+  Array.isArray(settings.specialRequests) ? settings.specialRequests : defaultSpecialRequests;
+export const lineAddonTotal = (addons?: SpecialRequestPreset[]) => addons?.reduce((s, a) => s + a.price, 0) ?? 0;
+export const lineUnitPrice = (line: Pick<CartLine, "product" | "addons">) => line.product.price + lineAddonTotal(line.addons);
+export const isUnpaidOrder = (order: Pick<Order, "paymentStatus">) => order.paymentStatus === "Unpaid";
+
+export function computeTotals(cart: CartLine[], discountOn: boolean, taxOn: boolean, vatRate: number = TAX_RATE) {
+  const subtotal = cart.reduce((s, l) => s + lineUnitPrice(l) * l.qty, 0);
   const discount = discountOn ? subtotal * DISCOUNT_RATE : 0;
-  const tax = taxOn ? (subtotal - discount) * TAX_RATE : 0;
+  const tax = taxOn ? (subtotal - discount) * vatRate : 0;
   const total = Math.round((subtotal - discount + tax) * 100) / 100;
   return { subtotal, discount, tax, total, items: cart.reduce((s, l) => s + l.qty, 0) };
 }
 
-export const peso = (n: number, currency: Currency = state.settings.currency) => (currency === "USD" ? "$" : "₱") + n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const peso = (n: number, currency: Currency = state.settings.currency) => {
+  const prefix = currency === "USD" ? "$" : currency === "SAR" ? "SAR " : "₱";
+  return prefix + n.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
 export const validAdminPin = (pin: string) => /^\d{4}$/.test(pin) && pin === "1234";
 export const dayKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 export function salesForDate(orders: Order[], date: Date) {
-  // All orders are paid at checkout; kitchen status is independent of payment completion.
-  const transactions = orders.filter((o) => dayKey(new Date(o.createdAt)) === dayKey(date));
+  // Unpaid advance orders are excluded from sales reports until payment is collected.
+  const transactions = orders.filter((o) => !isUnpaidOrder(o) && dayKey(new Date(o.paidAt ?? o.createdAt)) === dayKey(date));
   return { transactions, count: transactions.length, gross: transactions.reduce((s, o) => s + o.subtotal, 0), net: transactions.reduce((s, o) => s + o.total, 0) };
 }
 
@@ -98,14 +125,32 @@ export const pos = {
       if (raw) {
         const saved = JSON.parse(raw) as Partial<State>;
         if (Array.isArray(saved.products) && Array.isArray(saved.orders) && saved.store && saved.settings && Array.isArray(saved.settings.paymentOptions)) {
-          set({ ...saved, orderType: isOrderType(saved.orderType) ? saved.orderType : null, pagerNumber: typeof saved.pagerNumber === "string" ? saved.pagerNumber : "", language: isLanguage(saved.language) ? saved.language : "en", connected: true, storageError: false });
+          const safeSettings: PosSettings = {
+            itemDiscounts: Boolean(saved.settings.itemDiscounts),
+            currency: isCurrency(saved.settings.currency) ? saved.settings.currency : "PHP",
+            paymentOptions: saved.settings.paymentOptions,
+            vatRate: getVatRate(saved.settings),
+            specialRequests: Array.isArray(saved.settings.specialRequests)
+              ? saved.settings.specialRequests.filter((r): r is SpecialRequestPreset => Boolean(r && typeof r.id === "string" && typeof r.label === "string" && typeof r.price === "number" && r.price >= 0))
+              : defaultSpecialRequests,
+          };
+          set({ ...saved, settings: safeSettings, orderType: isOrderType(saved.orderType) ? saved.orderType : null, pagerNumber: typeof saved.pagerNumber === "string" ? saved.pagerNumber : "", language: isLanguage(saved.language) ? saved.language : "en", connected: true, storageError: false });
         }
       }
     } catch { set({ storageError: true }); }
   },
   setLanguage: (language: Language) => { if (isLanguage(language)) set({ language }); },
   updateStore: (store: StoreDetails) => set({ store }),
-  updateSettings: (settings: PosSettings) => set({ settings, discountOn: settings.itemDiscounts && state.discountOn }),
+  updateSettings: (settings: PosSettings) => {
+    const merged: PosSettings = {
+      ...state.settings,
+      ...settings,
+      currency: isCurrency(settings.currency) ? settings.currency : state.settings.currency,
+      vatRate: getVatRate(settings.vatRate !== undefined ? settings : state.settings),
+      specialRequests: Array.isArray(settings.specialRequests) ? settings.specialRequests : getSpecialRequests(state.settings),
+    };
+    set({ settings: merged, discountOn: merged.itemDiscounts && state.discountOn });
+  },
   saveProduct(product: Product) {
     const products = state.products.some((p) => p.id === product.id) ? state.products.map((p) => p.id === product.id ? product : p) : [...state.products, product];
     set({ products, cart: state.cart.flatMap((l) => l.product.id !== product.id ? [l] : product.stock > 0 ? [{ ...l, product, qty: Math.min(l.qty, product.stock) }] : []) });
@@ -128,7 +173,30 @@ export const pos = {
   remove: (id: string) => set({ cart: state.cart.filter((l) => l.product.id !== id) }),
   setOrderType: (orderType: OrderType) => { if (isOrderType(orderType)) set({ orderType }); },
   setPagerNumber: (pagerNumber: string) => set({ pagerNumber }),
-  setItemNote: (id: string, note: string) => set({ cart: state.cart.map((l) => l.product.id === id ? { ...l, note } : l) }),
+  setItemNote: (id: string, note: string) => set({
+    cart: state.cart.map((l) => {
+      if (l.product.id !== id) return l;
+      const next: CartLine = { product: l.product, qty: l.qty };
+      if (l.addons?.length) next.addons = l.addons;
+      if (note) next.note = note;
+      return next;
+    }),
+  }),
+  setItemRequest(id: string, addons: SpecialRequestPreset[], note: string) {
+    const cleanAddons = addons
+      .filter((a) => a.label.trim().length > 0)
+      .map((a) => ({ id: a.id, label: a.label.trim(), price: Math.max(0, Number(a.price) || 0) }));
+    const cleanNote = note.trim();
+    set({
+      cart: state.cart.map((l) => {
+        if (l.product.id !== id) return l;
+        const next: CartLine = { product: l.product, qty: l.qty };
+        if (cleanAddons.length) next.addons = cleanAddons;
+        if (cleanNote) next.note = cleanNote;
+        return next;
+      }),
+    });
+  },
   clear: () => set({ cart: [], discountOn: false, orderType: null, pagerNumber: "" }),
   toggleDiscount: () => { if (state.settings.itemDiscounts) set({ discountOn: !state.discountOn }); },
   toggleTax: () => set({ taxOn: !state.taxOn }),
@@ -142,13 +210,43 @@ export const pos = {
   },
   checkout(method: PaymentMethod, tendered: number): Order {
     if (!isOrderType(state.orderType)) throw new Error("Select an order type before checkout.");
-    const t = computeTotals(state.cart, state.discountOn, state.taxOn);
+    const vatRate = getVatRate();
+    const t = computeTotals(state.cart, state.discountOn, state.taxOn, vatRate);
     const order: Order = {
       id: crypto.randomUUID(), number: state.nextNumber,
-      lines: state.cart.map((l) => ({ name: l.product.name, qty: l.qty, price: l.product.price, ...(l.note?.trim() ? { note: l.note.trim() } : {}) })),
+      lines: state.cart.map((l) => ({
+        name: l.product.name, qty: l.qty, price: lineUnitPrice(l),
+        ...(l.addons?.length ? { addons: l.addons } : {}),
+        ...(l.note?.trim() ? { note: l.note.trim() } : {}),
+      })),
       orderType: state.orderType, ...(state.pagerNumber.trim() ? { pagerNumber: state.pagerNumber.trim() } : {}),
-      subtotal: t.subtotal, discount: t.discount, tax: t.tax, total: t.total, method,
+      subtotal: t.subtotal, discount: t.discount, tax: t.tax, taxRate: vatRate, total: t.total, method,
       tendered: method.toLowerCase() === "cash" ? tendered : t.total, change: method.toLowerCase() === "cash" ? Math.max(0, tendered - t.total) : 0,
+      paymentStatus: "Paid", status: "Pending", createdAt: Date.now(), currency: state.settings.currency,
+    };
+    const sold = new Map(state.cart.map((l) => [l.product.id, l.qty]));
+    set({
+      orders: [order, ...state.orders], nextNumber: state.nextNumber + 1, cart: [], discountOn: false, orderType: null, pagerNumber: "",
+      products: state.products.map((p) => ({ ...p, stock: p.stock - (sold.get(p.id) ?? 0) })),
+    });
+    postOrder(order).catch(() => set({ connected: false }));
+    return order;
+  },
+  sendToKitchen(): Order {
+    if (!state.cart.length) throw new Error("Add items before sending to kitchen.");
+    if (!isOrderType(state.orderType)) throw new Error("Select an order type before sending to kitchen.");
+    const vatRate = getVatRate();
+    const t = computeTotals(state.cart, state.discountOn, state.taxOn, vatRate);
+    const order: Order = {
+      id: crypto.randomUUID(), number: state.nextNumber,
+      lines: state.cart.map((l) => ({
+        name: l.product.name, qty: l.qty, price: lineUnitPrice(l),
+        ...(l.addons?.length ? { addons: l.addons } : {}),
+        ...(l.note?.trim() ? { note: l.note.trim() } : {}),
+      })),
+      orderType: state.orderType, ...(state.pagerNumber.trim() ? { pagerNumber: state.pagerNumber.trim() } : {}),
+      subtotal: t.subtotal, discount: t.discount, tax: t.tax, taxRate: vatRate, total: t.total,
+      method: "Unpaid", tendered: 0, change: 0, paymentStatus: "Unpaid",
       status: "Pending", createdAt: Date.now(), currency: state.settings.currency,
     };
     const sold = new Map(state.cart.map((l) => [l.product.id, l.qty]));
@@ -158,6 +256,22 @@ export const pos = {
     });
     postOrder(order).catch(() => set({ connected: false }));
     return order;
+  },
+  settleOrder(id: string, method: PaymentMethod, tendered: number): Order {
+    const target = state.orders.find((o) => o.id === id);
+    if (!target || target.paymentStatus !== "Unpaid") throw new Error("Order not found or already paid.");
+    const isCash = method.toLowerCase() === "cash";
+    if (isCash && tendered < target.total) throw new Error("Insufficient cash tendered.");
+    const settled: Order = {
+      ...target,
+      paymentStatus: "Paid",
+      method,
+      tendered: isCash ? tendered : target.total,
+      change: isCash ? Math.round(Math.max(0, tendered - target.total) * 100) / 100 : 0,
+      paidAt: Date.now(),
+    };
+    set({ orders: state.orders.map((o) => (o.id === id ? settled : o)) });
+    return settled;
   },
   advance(id: string) {
     const flow = { Pending: "Preparing", Preparing: "Ready", Ready: "Done", Done: "Done" } as const;
