@@ -21,3 +21,8 @@
 - [x] Replace inline cart notes with click-to-open Special Request dialog featuring admin-configured presets with optional add-on charges plus custom free-text note.
 - [x] Add Advance Ordering ("Send to Kitchen (Unpaid)"), KDS UNPAID badge, Cashier Unpaid Orders settlement bar, and exclude unpaid orders from sales/EOD reports until paid.
 - [x] Verify unit tests (24 passed), preview build (OK), standalone Node build (OK), and end-to-end browser flows (desktop & mobile, EN & AR).
+
+## Multi-payment (Cash + Card split)
+- [x] Add Cash + Card split payment option to Checkout and Unpaid Order settlement with auto-calculated remaining Card balance and Cash change handling.
+- [x] Show per-method payment breakdown on receipts, transaction details, and End of Day / Calendar reports (including printable EOD) while preserving legacy single-method records.
+- [x] Verify unit tests (28 passed), preview build (OK), standalone Node build (OK), and end-to-end browser flows (desktop & mobile, EN & AR).

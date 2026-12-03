@@ -11,6 +11,8 @@ export const isOrderType = (value: unknown): value is OrderType => ORDER_TYPES.s
 export const orderTypeLabel = (value: unknown) => isOrderType(value) ? value : "Not specified";
 export type PaymentMethod = string;
 export type PaymentStatus = "Paid" | "Unpaid";
+export const SPLIT_CASH_CARD = "Cash + Card" as const;
+export interface PaymentSplit { method: PaymentMethod; amount: number; tendered?: number; change?: number; }
 export const CURRENCIES = ["PHP", "USD", "SAR"] as const;
 export type Currency = (typeof CURRENCIES)[number];
 export const isCurrency = (v: unknown): v is Currency => CURRENCIES.some((c) => c === v);
@@ -25,6 +27,7 @@ export interface Order {
   orderType?: OrderType | null; pagerNumber?: string;
   subtotal: number; discount: number; tax: number; taxRate?: number; total: number;
   method: PaymentMethod; tendered: number; change: number;
+  payments?: PaymentSplit[];
   paymentStatus?: PaymentStatus; paidAt?: number;
   status: "Pending" | "Preparing" | "Ready" | "Done"; createdAt: number; currency?: Currency;
 }
@@ -95,6 +98,46 @@ export const getSpecialRequests = (settings: Pick<PosSettings, "specialRequests"
 export const lineAddonTotal = (addons?: SpecialRequestPreset[]) => addons?.reduce((s, a) => s + a.price, 0) ?? 0;
 export const lineUnitPrice = (line: Pick<CartLine, "product" | "addons">) => line.product.price + lineAddonTotal(line.addons);
 export const isUnpaidOrder = (order: Pick<Order, "paymentStatus">) => order.paymentStatus === "Unpaid";
+export const roundMoney = (n: number) => Math.round(n * 100) / 100;
+
+export function normalizeSplitPayments(total: number, payments: PaymentSplit[]) {
+  if (payments.length < 2) throw new Error("Split payment requires at least two payment methods.");
+  const expected = roundMoney(total);
+  const normalized: PaymentSplit[] = payments.map((p) => {
+    const method = p.method.trim();
+    const amount = roundMoney(p.amount);
+    if (!method || !Number.isFinite(amount) || amount <= 0) throw new Error("Each split payment needs a method and an amount greater than 0.");
+    if (method.toLowerCase() === "cash") {
+      const tendered = roundMoney(p.tendered ?? amount);
+      if (!Number.isFinite(tendered) || tendered < amount) throw new Error("Insufficient cash tendered.");
+      return { method, amount, tendered, change: roundMoney(tendered - amount) };
+    }
+    return { method, amount, tendered: amount, change: 0 };
+  });
+  const sum = roundMoney(normalized.reduce((s, p) => s + p.amount, 0));
+  if (Math.abs(sum - expected) > 0.005) throw new Error("Split payment amounts must equal the order total.");
+  const hasCash = normalized.some((p) => p.method.toLowerCase() === "cash");
+  const hasCard = normalized.some((p) => p.method.toLowerCase() === "card");
+  const method = normalized.length === 2 && hasCash && hasCard ? SPLIT_CASH_CARD : normalized.map((p) => p.method).join(" + ");
+  const tendered = roundMoney(normalized.reduce((s, p) => s + (p.tendered ?? p.amount), 0));
+  const change = roundMoney(normalized.reduce((s, p) => s + (p.change ?? 0), 0));
+  return { payments: normalized, method, tendered, change };
+}
+
+export function orderPaymentBreakdown(order: Pick<Order, "payments" | "method" | "total" | "tendered" | "change">): PaymentSplit[] {
+  if (order.payments && order.payments.length > 0) return order.payments;
+  return [{ method: order.method, amount: order.total, tendered: order.tendered, change: order.change }];
+}
+
+export function paymentsByMethod(orders: Order[]): { method: string; amount: number }[] {
+  const totals = new Map<string, number>();
+  for (const order of orders) {
+    for (const part of orderPaymentBreakdown(order)) {
+      totals.set(part.method, roundMoney((totals.get(part.method) ?? 0) + part.amount));
+    }
+  }
+  return Array.from(totals, ([method, amount]) => ({ method, amount }));
+}
 
 export function computeTotals(cart: CartLine[], discountOn: boolean, taxOn: boolean, vatRate: number = TAX_RATE) {
   const subtotal = cart.reduce((s, l) => s + lineUnitPrice(l) * l.qty, 0);
@@ -208,10 +251,11 @@ export const pos = {
     const h = state.held.find((x) => x.id === id); if (!h) return;
     set({ cart: h.lines.flatMap((l) => { const product = state.products.find((p) => p.id === l.product.id); return product && product.stock > 0 ? [{ ...l, product, qty: Math.min(l.qty, product.stock) }] : []; }), orderType: isOrderType(h.orderType) ? h.orderType : null, pagerNumber: h.pagerNumber ?? "", held: state.held.filter((x) => x.id !== id) });
   },
-  checkout(method: PaymentMethod, tendered: number): Order {
+  checkout(method: PaymentMethod, tendered: number, payments?: PaymentSplit[]): Order {
     if (!isOrderType(state.orderType)) throw new Error("Select an order type before checkout.");
     const vatRate = getVatRate();
     const t = computeTotals(state.cart, state.discountOn, state.taxOn, vatRate);
+    const split = payments && payments.length > 0 ? normalizeSplitPayments(t.total, payments) : null;
     const order: Order = {
       id: crypto.randomUUID(), number: state.nextNumber,
       lines: state.cart.map((l) => ({
@@ -220,8 +264,11 @@ export const pos = {
         ...(l.note?.trim() ? { note: l.note.trim() } : {}),
       })),
       orderType: state.orderType, ...(state.pagerNumber.trim() ? { pagerNumber: state.pagerNumber.trim() } : {}),
-      subtotal: t.subtotal, discount: t.discount, tax: t.tax, taxRate: vatRate, total: t.total, method,
-      tendered: method.toLowerCase() === "cash" ? tendered : t.total, change: method.toLowerCase() === "cash" ? Math.max(0, tendered - t.total) : 0,
+      subtotal: t.subtotal, discount: t.discount, tax: t.tax, taxRate: vatRate, total: t.total,
+      method: split ? split.method : method,
+      tendered: split ? split.tendered : (method.toLowerCase() === "cash" ? tendered : t.total),
+      change: split ? split.change : (method.toLowerCase() === "cash" ? roundMoney(Math.max(0, tendered - t.total)) : 0),
+      ...(split ? { payments: split.payments } : {}),
       paymentStatus: "Paid", status: "Pending", createdAt: Date.now(), currency: state.settings.currency,
     };
     const sold = new Map(state.cart.map((l) => [l.product.id, l.qty]));
@@ -257,17 +304,19 @@ export const pos = {
     postOrder(order).catch(() => set({ connected: false }));
     return order;
   },
-  settleOrder(id: string, method: PaymentMethod, tendered: number): Order {
+  settleOrder(id: string, method: PaymentMethod, tendered: number, payments?: PaymentSplit[]): Order {
     const target = state.orders.find((o) => o.id === id);
     if (!target || target.paymentStatus !== "Unpaid") throw new Error("Order not found or already paid.");
-    const isCash = method.toLowerCase() === "cash";
+    const split = payments && payments.length > 0 ? normalizeSplitPayments(target.total, payments) : null;
+    const isCash = !split && method.toLowerCase() === "cash";
     if (isCash && tendered < target.total) throw new Error("Insufficient cash tendered.");
     const settled: Order = {
       ...target,
       paymentStatus: "Paid",
-      method,
-      tendered: isCash ? tendered : target.total,
-      change: isCash ? Math.round(Math.max(0, tendered - target.total) * 100) / 100 : 0,
+      method: split ? split.method : method,
+      tendered: split ? split.tendered : (isCash ? tendered : target.total),
+      change: split ? split.change : (isCash ? roundMoney(Math.max(0, tendered - target.total)) : 0),
+      ...(split ? { payments: split.payments } : {}),
       paidAt: Date.now(),
     };
     set({ orders: state.orders.map((o) => (o.id === id ? settled : o)) });
