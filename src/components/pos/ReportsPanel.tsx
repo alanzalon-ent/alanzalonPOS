@@ -4,16 +4,18 @@ import { ar } from "date-fns/locale";
 import { useT, type TKey } from "@/lib/i18n";
 import { usePos as usePosLang } from "@/lib/pos-store";
 function useFormat() { const lang = usePosLang((s) => s.language); return (d: Date | number, f: string) => formatDate(d, f, lang === "ar" ? { locale: ar } : {}); }
-import { CalendarIcon, Printer, ReceiptText, Sun, CalendarDays } from "lucide-react";
+import { CalendarIcon, Printer, ReceiptText, Sun, CalendarDays, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { CURRENCIES, dayKey, isUnpaidOrder, paymentsByMethod, peso, pos, salesForDate, usePos, type Order } from "@/lib/pos-store";
+import { computeShiftSummary, CURRENCIES, dayKey, isUnpaidOrder, paymentsByMethod, peso, pos, salesForDate, usePos, type Order, type Shift } from "@/lib/pos-store";
 import { OrderMetadata } from "./OrderMetadata";
+import { formatDiscrepancy, ShiftReportCard } from "./ShiftReportCard";
 
 export function ReportsPanel({ onClose }: { onClose: () => void }) {
   const orders = usePos((s) => s.orders);
+  const shifts = usePos((s) => s.shifts);
   const store = usePos((s) => s.store);
   const currency = usePos((s) => s.settings.currency);
   const closedDays = usePos((s) => s.closedDays);
@@ -23,11 +25,23 @@ export function ReportsPanel({ onClose }: { onClose: () => void }) {
   const [date, setDate] = useState<Date>(new Date());
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const [expandedShiftId, setExpandedShiftId] = useState<string | null>(null);
+  const [printingShiftId, setPrintingShiftId] = useState<string | null>(null);
   const reportDate = tab === "End of Day" ? new Date() : date;
   const daily = salesForDate(orders, reportDate);
   const paidOrders = orders.filter((o) => !isUnpaidOrder(o));
   const reportOrders = tab === "Latest Transactions" ? paidOrders : daily.transactions;
   const currencies = CURRENCIES;
+  function printShiftZ(shift: Shift) {
+    const originalTitle = document.title;
+    document.title = `${store.name} — Z-Report ${shift.cashierName}`;
+    setPrintingShiftId(shift.id);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      window.print();
+      document.title = originalTitle;
+      setPrintingShiftId(null);
+    }));
+  }
   function printReport() {
     const originalTitle = document.title;
     document.title = `${store.name} — EOD ${dayKey(reportDate)}`;
@@ -43,8 +57,42 @@ export function ReportsPanel({ onClose }: { onClose: () => void }) {
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent dir={dir} className="flex h-[min(780px,92dvh)] w-[calc(100%-1.5rem)] max-w-4xl flex-col gap-0 overflow-hidden rounded-lg p-0">
       <header className="border-b px-5 py-4 pe-12"><DialogTitle className="font-display">{t("reportsTitle")}</DialogTitle><DialogDescription className="mt-1 truncate">{store.name}</DialogDescription></header>
-      <nav aria-label={t("reportSections")} className="flex shrink-0 gap-1 overflow-x-auto border-b bg-secondary/50 p-2">{[["Latest Transactions", ReceiptText], ["End of Day", Sun], ["Calendar History", CalendarDays]].map(([name, Icon]) => { const TabIcon = Icon as typeof ReceiptText; return <Button key={String(name)} variant={tab === name ? "default" : "ghost"} className="shrink-0" onClick={() => setTab(String(name))}><TabIcon />{t(({ "Latest Transactions": "latestTransactions", "End of Day": "endOfDay", "Calendar History": "calendarHistory" } as Record<string, TKey>)[String(name)] ?? "reports")}</Button>; })}</nav>
+      <nav aria-label={t("reportSections")} className="flex shrink-0 gap-1 overflow-x-auto border-b bg-secondary/50 p-2">{[["Latest Transactions", ReceiptText], ["End of Day", Sun], ["Calendar History", CalendarDays], ["Shift History", Wallet]].map(([name, Icon]) => { const TabIcon = Icon as typeof ReceiptText; return <Button key={String(name)} variant={tab === name ? "default" : "ghost"} className="shrink-0" onClick={() => setTab(String(name))}><TabIcon />{t(({ "Latest Transactions": "latestTransactions", "End of Day": "endOfDay", "Calendar History": "calendarHistory", "Shift History": "shiftHistory" } as Record<string, TKey>)[String(name)] ?? "reports")}</Button>; })}</nav>
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+        {tab === "Shift History" ? (
+          <div className="space-y-3">
+            {shifts.map((shift) => {
+              const summary = shift.summary ?? computeShiftSummary(shift, orders);
+              const expanded = expandedShiftId === shift.id;
+              const diff = typeof shift.discrepancy === "number" ? formatDiscrepancy(shift.discrepancy, shift.currency, t) : null;
+              return (
+                <div key={shift.id} className="rounded-lg border bg-card p-3">
+                  <Button variant="ghost" className="h-auto w-full justify-between gap-3 whitespace-normal px-1 py-1 text-start" onClick={() => setExpandedShiftId(expanded ? null : shift.id)} aria-expanded={expanded}>
+                    <span className="min-w-0">
+                      <span className="block font-semibold">{shift.cashierName}</span>
+                      <span className="block text-xs font-normal text-muted-foreground">
+                        {format(shift.openedAt, "MMM d, h:mm a")} → {shift.closedAt ? format(shift.closedAt, "h:mm a") : ""} · {t("transactions", { n: summary.orderCount })}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-end">
+                      <span className="block font-display font-bold tabular">{peso(summary.totalSales, shift.currency)}</span>
+                      {diff && <span className={`block text-xs font-medium tabular ${diff.tone}`}>{diff.label}</span>}
+                    </span>
+                  </Button>
+                  {expanded && (
+                    <div className="mt-3 space-y-2 border-t pt-3">
+                      <ShiftReportCard shift={shift} summary={summary} printing={printingShiftId === shift.id} />
+                      <div className="flex justify-end">
+                        <Button size="sm" variant="outline" onClick={() => printShiftZ(shift)}><Printer />{t("printZReport")}</Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {!shifts.length && <div className="py-16 text-center"><Wallet className="mx-auto mb-3 size-9 text-muted-foreground" /><p className="text-sm text-muted-foreground">{t("noShiftsYet")}</p></div>}
+          </div>
+        ) : <>
         {tab === "Calendar History" && <div className="mb-5"><Popover open={calendarOpen} onOpenChange={setCalendarOpen}><PopoverTrigger asChild><Button variant="outline" className="w-full justify-start sm:w-auto"><CalendarIcon />{format(date, "PPP")}</Button></PopoverTrigger><PopoverContent className="pointer-events-auto w-auto p-0" align="start"><Calendar locale={lang === "ar" ? ar : undefined} dir={dir} mode="single" selected={date} defaultMonth={date} onSelect={(value) => { if (value) { setDate(value); setCalendarOpen(false); } }} className="pointer-events-auto p-3" /></PopoverContent></Popover></div>}
         {tab !== "Latest Transactions" && <>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-display text-lg font-semibold">{format(reportDate, "MMMM d, yyyy")}</h2>{closedDays.includes(dayKey(reportDate)) && <p className="mt-1 text-xs font-medium text-success">{t("eodIssued")}</p>}</div><Button onClick={printReport}><Printer />{tab === "End of Day" ? t("printEod") : t("printReport")}</Button></div>
@@ -52,6 +100,7 @@ export function ReportsPanel({ onClose }: { onClose: () => void }) {
         </>}
         <div className="mb-3 flex justify-between text-sm"><h2 className="font-semibold">{tab === "Latest Transactions" ? t("latestTransactions") : t("transactionLog")}</h2><span className="text-muted-foreground">{t("transactions", { n: reportOrders.length })}</span></div>
         <TransactionList orders={reportOrders} />
+        </>}
       </div>
       {printing && <div className="pos-print-report"><h1>{store.name}</h1><p>{store.address}</p><h2>{t("endOfDay")} — {format(reportDate, "MMMM d, yyyy")}</h2><p>{t("totalTransactions")}: {daily.count}</p>{currencies.map((c) => { const group = daily.transactions.filter((o) => (o.currency ?? "PHP") === c); const breakdown = paymentsByMethod(group); return group.length > 0 && <div key={c}><p>{t("grossSales")} ({c}): {peso(group.reduce((s, o) => s + o.subtotal, 0), c)}</p><p>{t("collected")} ({c}): {peso(group.reduce((s, o) => s + o.total, 0), c)}</p>{breakdown.map((b) => <p key={b.method}>{tv(b.method)} ({c}): {peso(b.amount, c)}</p>)}</div>; })}<TransactionList orders={daily.transactions} expandAll /><p>Alanzalon Enterprise</p></div>}
     </DialogContent>

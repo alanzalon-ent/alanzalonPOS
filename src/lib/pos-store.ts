@@ -1,5 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { patchOrderStatus, postOrder } from "./pos-api";
+import { computeShiftSummary, isValidShift, type CashDrawerMovement, type CashMovementType, type Shift, type ShiftSummary } from "./shift";
+
+export { computeShiftSummary, type CashDrawerMovement, type CashMovementType, type Shift, type ShiftSummary };
 
 export type Category = "Coffee" | "Non-Coffee" | "Pastries" | "Meals" | "Retail";
 export interface Product { id: string; name: string; category: Category; price: number; stock: number; barcode: string; emoji: string; }
@@ -29,6 +32,7 @@ export interface Order {
   method: PaymentMethod; tendered: number; change: number;
   payments?: PaymentSplit[];
   paymentStatus?: PaymentStatus; paidAt?: number;
+  shiftId?: string;
   status: "Pending" | "Preparing" | "Ready" | "Done"; createdAt: number; currency?: Currency;
 }
 export interface HeldOrder { id: string; lines: CartLine[]; at: number; orderType?: OrderType | null; pagerNumber?: string; }
@@ -66,11 +70,13 @@ interface State {
   store: StoreDetails; settings: PosSettings; staff: PersonRecord[]; customers: PersonRecord[];
   closedDays: string[]; storageError: boolean;
   orderType: OrderType | null; pagerNumber: string; language: Language;
+  activeShift: Shift | null; shifts: Shift[];
 }
 const initialState: State = { products: seedProducts, cart: [], orders: [], held: [], discountOn: false, taxOn: true, connected: true, nextNumber: 101,
   store: { name: "Your Store", owner: "", logo: "", address: "", contact: "", instagram: "" },
   settings: { itemDiscounts: true, currency: "PHP", paymentOptions: ["Cash", "GCash", "Card"], vatRate: TAX_RATE, specialRequests: defaultSpecialRequests },
   staff: [], customers: [], closedDays: [], storageError: false, orderType: null, pagerNumber: "", language: "en",
+  activeShift: null, shifts: [],
 };
 let state: State = initialState;
 const STORAGE_KEY = "alanzalon-pos-v2";
@@ -177,7 +183,17 @@ export const pos = {
               ? saved.settings.specialRequests.filter((r): r is SpecialRequestPreset => Boolean(r && typeof r.id === "string" && typeof r.label === "string" && typeof r.price === "number" && r.price >= 0))
               : defaultSpecialRequests,
           };
-          set({ ...saved, settings: safeSettings, orderType: isOrderType(saved.orderType) ? saved.orderType : null, pagerNumber: typeof saved.pagerNumber === "string" ? saved.pagerNumber : "", language: isLanguage(saved.language) ? saved.language : "en", connected: true, storageError: false });
+          set({
+            ...saved,
+            settings: safeSettings,
+            orderType: isOrderType(saved.orderType) ? saved.orderType : null,
+            pagerNumber: typeof saved.pagerNumber === "string" ? saved.pagerNumber : "",
+            language: isLanguage(saved.language) ? saved.language : "en",
+            activeShift: isValidShift(saved.activeShift, isCurrency) ? saved.activeShift : null,
+            shifts: Array.isArray(saved.shifts) ? saved.shifts.filter((s) => isValidShift(s, isCurrency)) : [],
+            connected: true,
+            storageError: false,
+          });
         }
       }
     } catch { set({ storageError: true }); }
@@ -269,6 +285,7 @@ export const pos = {
       tendered: split ? split.tendered : (method.toLowerCase() === "cash" ? tendered : t.total),
       change: split ? split.change : (method.toLowerCase() === "cash" ? roundMoney(Math.max(0, tendered - t.total)) : 0),
       ...(split ? { payments: split.payments } : {}),
+      ...(state.activeShift ? { shiftId: state.activeShift.id } : {}),
       paymentStatus: "Paid", status: "Pending", createdAt: Date.now(), currency: state.settings.currency,
     };
     const sold = new Map(state.cart.map((l) => [l.product.id, l.qty]));
@@ -317,10 +334,58 @@ export const pos = {
       tendered: split ? split.tendered : (isCash ? tendered : target.total),
       change: split ? split.change : (isCash ? roundMoney(Math.max(0, tendered - target.total)) : 0),
       ...(split ? { payments: split.payments } : {}),
+      ...(state.activeShift ? { shiftId: state.activeShift.id } : {}),
       paidAt: Date.now(),
     };
     set({ orders: state.orders.map((o) => (o.id === id ? settled : o)) });
     return settled;
+  },
+  openShift(cashierName: string, openingFloat: number): Shift {
+    if (state.activeShift) throw new Error("A shift is already open.");
+    const name = cashierName.trim();
+    if (!name) throw new Error("Cashier name is required.");
+    if (!Number.isFinite(openingFloat) || openingFloat < 0) throw new Error("Opening float must be 0 or higher.");
+    const shift: Shift = {
+      id: crypto.randomUUID(),
+      cashierName: name,
+      currency: state.settings.currency,
+      openedAt: Date.now(),
+      openingFloat: roundMoney(openingFloat),
+      movements: [],
+    };
+    set({ activeShift: shift });
+    return shift;
+  },
+  recordCashMovement(type: CashMovementType, amount: number, reason: string): CashDrawerMovement {
+    if (!state.activeShift) throw new Error("Open a shift before recording cash drawer movements.");
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error("Amount must be greater than 0.");
+    const cleanReason = reason.trim();
+    if (!cleanReason) throw new Error("Enter a reason for the cash movement.");
+    const movement: CashDrawerMovement = {
+      id: crypto.randomUUID(),
+      type,
+      amount: roundMoney(amount),
+      reason: cleanReason,
+      at: Date.now(),
+    };
+    set({ activeShift: { ...state.activeShift, movements: [...state.activeShift.movements, movement] } });
+    return movement;
+  },
+  closeShift(countedCash: number): Shift {
+    if (!state.activeShift) throw new Error("No active shift to close.");
+    if (!Number.isFinite(countedCash) || countedCash < 0) throw new Error("Counted cash must be 0 or higher.");
+    const summary = computeShiftSummary(state.activeShift, state.orders);
+    const counted = roundMoney(countedCash);
+    const discrepancy = roundMoney(counted - summary.expectedCash);
+    const closed: Shift = {
+      ...state.activeShift,
+      closedAt: Date.now(),
+      summary,
+      countedCash: counted,
+      discrepancy,
+    };
+    set({ activeShift: null, shifts: [closed, ...state.shifts] });
+    return closed;
   },
   advance(id: string) {
     const flow = { Pending: "Preparing", Preparing: "Ready", Ready: "Done", Done: "Done" } as const;

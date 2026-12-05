@@ -26,3 +26,9 @@
 - [x] Add Cash + Card split payment option to Checkout and Unpaid Order settlement with auto-calculated remaining Card balance and Cash change handling.
 - [x] Show per-method payment breakdown on receipts, transaction details, and End of Day / Calendar reports (including printable EOD) while preserving legacy single-method records.
 - [x] Verify unit tests (28 passed), preview build (OK), standalone Node build (OK), and end-to-end browser flows (desktop & mobile, EN & AR).
+
+## Shift & Cash Drawer Management
+- [x] Add shift state, opening cash float, Cash In / Cash Out movements, and expected cash calculation (single cash + split cash + cash movements, excluding unpaid orders).
+- [x] Add Shift & Cash Drawer modal (Open Shift, live X-Report, Cash In/Out entry, Close Shift Z-Report balancing with Over/Short discrepancy and print support).
+- [x] Add Shift History tab in Reports panel with expandable Z-Reports and reprint support, plus full English/Arabic RTL translations.
+- [x] Verify unit tests (31 passed), preview build (OK), standalone Node build (OK), and end-to-end browser flows (desktop & mobile, EN & AR).

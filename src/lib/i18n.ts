@@ -49,6 +49,18 @@ const en = {
   removeRequestPreset: "Remove request option {n}", requestPresetError: "Each special request option needs a unique name and a charge of 0 or higher.",
   cashierName: "Cashier name", customerName: "Customer name", contactEmail: "Contact / email", addStaff: "Add staff", addCustomer: "Add customer",
   cashiers: "{n} cashiers", customers: "{n} customers", search: "Search…", noCashiers: "No cashiers yet", noCustomers: "No customers yet", removeStaff: "Remove staff", removeCustomer: "Remove customer",
+  shift: "Shift", shiftOpen: "Shift Open", openShift: "Open Shift", startShift: "Start Shift", closeShift: "Close Shift",
+  shiftManagement: "Shift & Cash Drawer", shiftHistory: "Shift History", noShiftsYet: "No closed shifts yet",
+  openingFloat: "Opening Float", cashierOnDuty: "Cashier on duty", openedAt: "Opened", closedAt: "Closed",
+  cashDrawerOps: "Cash In / Cash Out", cashIn: "Cash In", cashOut: "Cash Out", amount: "Amount", reason: "Reason",
+  reasonPlaceholder: "e.g. Change fund, ice/supplies, bank drop…", recordMovement: "Record",
+  cashMovements: "Cash Drawer Movements", noMovements: "No cash movements recorded",
+  cashSales: "Cash Sales", nonCashSales: "Card / Non-Cash Sales", expectedCash: "Expected Drawer Cash",
+  countedCash: "Actual Counted Cash", discrepancy: "Cash Over / Short", exact: "Exact", over: "Over", short: "Short",
+  xReport: "X-Report (Mid-Shift)", zReport: "Z-Report (End of Shift)", printXReport: "Print X-Report", printZReport: "Print Z-Report",
+  confirmCloseShift: "Confirm Close Shift", shiftClosedSuccess: "Shift Closed — Z-Report Ready", done: "Done",
+  shiftNameRequired: "Enter the cashier name.", shiftFloatInvalid: "Enter a valid amount (0 or higher).",
+  movementInvalid: "Enter an amount greater than 0 and a reason.", countedInvalid: "Enter a valid counted cash amount (0 or higher).",
 };
 export type TKey = keyof typeof en;
 const ar: Record<TKey, string> = {
@@ -98,6 +110,18 @@ const ar: Record<TKey, string> = {
   removeRequestPreset: "إزالة خيار الطلب {n}", requestPresetError: "يحتاج كل خيار طلب خاص إلى اسم فريد وسعر 0 أو أكثر.",
   cashierName: "اسم الكاشير", customerName: "اسم العميل", contactEmail: "التواصل / البريد", addStaff: "إضافة موظف", addCustomer: "إضافة عميل",
   cashiers: "{n} كاشير", customers: "{n} عملاء", search: "بحث…", noCashiers: "لا يوجد كاشير بعد", noCustomers: "لا يوجد عملاء بعد", removeStaff: "إزالة الموظف", removeCustomer: "إزالة العميل",
+  shift: "الوردية", shiftOpen: "وردية مفتوحة", openShift: "فتح وردية", startShift: "بدء الوردية", closeShift: "إغلاق الوردية",
+  shiftManagement: "الوردية وصندوق النقد", shiftHistory: "سجل الورديات", noShiftsYet: "لا توجد ورديات مغلقة بعد",
+  openingFloat: "الرصيد الافتتاحي", cashierOnDuty: "الكاشير المناوب", openedAt: "وقت الفتح", closedAt: "وقت الإغلاق",
+  cashDrawerOps: "إيداع / سحب نقدي", cashIn: "إيداع نقدي", cashOut: "سحب نقدي", amount: "المبلغ", reason: "السبب",
+  reasonPlaceholder: "مثال: فكة، مشتريات سريعة، إيداع بنكي…", recordMovement: "تسجيل",
+  cashMovements: "حركات صندوق النقد", noMovements: "لا توجد حركات نقدية مسجلة",
+  cashSales: "المبيعات النقدية", nonCashSales: "مبيعات البطاقة / غير النقدية", expectedCash: "النقد المتوقع في الصندوق",
+  countedCash: "النقد المعدود فعليًا", discrepancy: "العجز / الزيادة", exact: "مطابق", over: "زيادة", short: "عجز",
+  xReport: "تقرير منتصف الوردية (X)", zReport: "تقرير إغلاق الوردية (Z)", printXReport: "طباعة تقرير X", printZReport: "طباعة تقرير Z",
+  confirmCloseShift: "تأكيد إغلاق الوردية", shiftClosedSuccess: "تم إغلاق الوردية — تقرير Z جاهز", done: "تم",
+  shiftNameRequired: "أدخل اسم الكاشير.", shiftFloatInvalid: "أدخل مبلغًا صالحًا (0 أو أكثر).",
+  movementInvalid: "أدخل مبلغًا أكبر من 0 مع ذكر السبب.", countedInvalid: "أدخل مبلغ النقد المعدود (0 أو أكثر).",
 };
 export const dictionaries: Record<Language, Record<TKey, string>> = { en, ar };
 

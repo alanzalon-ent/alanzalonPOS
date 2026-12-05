@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { LayoutGrid, ChefHat, MonitorSmartphone, Boxes, LockKeyhole, Settings, Languages, type LucideIcon } from "lucide-react";
+import { LayoutGrid, ChefHat, MonitorSmartphone, Boxes, LockKeyhole, Settings, Languages, Wallet, type LucideIcon } from "lucide-react";
 import { useT, type TKey } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { AdminPanel } from "./AdminPanel";
 import { ReportsPanel } from "./ReportsPanel";
+import { ShiftModal } from "./ShiftModal";
 import { pos, usePos } from "@/lib/pos-store";
 
 const tabs = [
@@ -15,8 +16,9 @@ const tabs = [
 ] as const satisfies readonly { to: string; label: TKey; icon: LucideIcon }[];
 
 export function TopNav() {
-  const [panel, setPanel] = useState<"admin" | "reports" | null>(null);
+  const [panel, setPanel] = useState<"admin" | "reports" | "shift" | null>(null);
   const store = usePos((s) => s.store);
+  const activeShift = usePos((s) => s.activeShift);
   const storageError = usePos((s) => s.storageError);
   const [logoFailed, setLogoFailed] = useState(false);
   const { t, lang, dir } = useT();
@@ -39,10 +41,16 @@ export function TopNav() {
             </Button>
           </div>
         </div>
-        <div className="flex shrink-0 gap-2">
-          <Button variant="secondary" onClick={() => pos.setLanguage(lang === "ar" ? "en" : "ar")} className="gap-1.5 px-3" aria-label={t("language")} lang={lang === "ar" ? "en" : "ar"}><Languages />{t("language")}</Button>
-          <Button onClick={() => setPanel("admin")} className="gap-1.5 px-3"><LockKeyhole />{t("admin")}</Button>
-          <Button variant="secondary" onClick={() => setPanel("reports")} className="gap-1.5 px-3" aria-label={t("settingsReports")}><Settings /><span className="hidden sm:inline">{t("settingsReports")}</span><span className="sm:hidden">{t("reports")}</span></Button>
+        <div className="flex flex-wrap shrink-0 gap-2">
+          <Button variant="secondary" onClick={() => setPanel("shift")} className="gap-1.5 px-2.5 sm:px-3" aria-label={activeShift ? t("shiftOpen") : t("openShift")}>
+            <Wallet />
+            {activeShift && <span className="size-2 rounded-full bg-success" />}
+            <span className="hidden sm:inline">{activeShift ? t("shiftOpen") : t("openShift")}</span>
+            <span className="sm:hidden">{t("shift")}</span>
+          </Button>
+          <Button variant="secondary" onClick={() => pos.setLanguage(lang === "ar" ? "en" : "ar")} className="gap-1.5 px-2.5 sm:px-3" aria-label={t("language")} lang={lang === "ar" ? "en" : "ar"}><Languages />{t("language")}</Button>
+          <Button onClick={() => setPanel("admin")} className="gap-1.5 px-2.5 sm:px-3"><LockKeyhole />{t("admin")}</Button>
+          <Button variant="secondary" onClick={() => setPanel("reports")} className="gap-1.5 px-2.5 sm:px-3" aria-label={t("settingsReports")}><Settings /><span className="hidden sm:inline">{t("settingsReports")}</span><span className="sm:hidden">{t("reports")}</span></Button>
         </div>
         <nav className="order-last flex w-full gap-1 overflow-x-auto">
           {tabs.map(({ to, label, icon: Icon }) => (
@@ -58,6 +66,7 @@ export function TopNav() {
       {storageError && <p role="alert" className="bg-destructive px-4 py-2 text-xs text-destructive-foreground">{t("storageError")}</p>}
       {panel === "admin" && <AdminPanel onClose={() => setPanel(null)} />}
       {panel === "reports" && <ReportsPanel onClose={() => setPanel(null)} />}
+      {panel === "shift" && <ShiftModal onClose={() => setPanel(null)} />}
     </header>
   );
 }
