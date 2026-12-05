@@ -94,7 +94,7 @@ export function ShiftModal({ onClose }: { onClose: () => void }) {
               </div>
               <ShiftReportCard shift={closedShift} summary={closedShift.summary} printing={printing} />
               <div className="flex flex-wrap justify-end gap-2">
-                <Button variant="outline" onClick={() => triggerPrint("Z-Report")}><Printer />{t("printZReport")}</Button>
+                <Button variant="outline" onClick={() => triggerPrint(t("zReport"))}><Printer />{t("printZReport")}</Button>
                 <Button onClick={onClose}>{t("done")}</Button>
               </div>
             </div>
@@ -166,7 +166,7 @@ export function ShiftModal({ onClose }: { onClose: () => void }) {
                 </form>
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <Button type="button" variant="outline" onClick={() => triggerPrint("X-Report")}><Printer />{t("printXReport")}</Button>
+                  <Button type="button" variant="outline" onClick={() => triggerPrint(t("xReport"))}><Printer />{t("printXReport")}</Button>
                   <Button type="button" variant="destructive" onClick={() => setClosingMode(true)}><Lock className="size-4" />{t("closeShift")}</Button>
                 </div>
               )}

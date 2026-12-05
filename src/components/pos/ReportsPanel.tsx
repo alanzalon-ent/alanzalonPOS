@@ -34,7 +34,7 @@ export function ReportsPanel({ onClose }: { onClose: () => void }) {
   const currencies = CURRENCIES;
   function printShiftZ(shift: Shift) {
     const originalTitle = document.title;
-    document.title = `${store.name} — Z-Report ${shift.cashierName}`;
+    document.title = `${store.name} — ${t("zReport")} · ${shift.cashierName}`;
     setPrintingShiftId(shift.id);
     requestAnimationFrame(() => requestAnimationFrame(() => {
       window.print();

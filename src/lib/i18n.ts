@@ -57,8 +57,8 @@ const en = {
   cashMovements: "Cash Drawer Movements", noMovements: "No cash movements recorded",
   cashSales: "Cash Sales", nonCashSales: "Card / Non-Cash Sales", expectedCash: "Expected Drawer Cash",
   countedCash: "Actual Counted Cash", discrepancy: "Cash Over / Short", exact: "Exact", over: "Over", short: "Short",
-  xReport: "X-Report (Mid-Shift)", zReport: "Z-Report (End of Shift)", printXReport: "Print X-Report", printZReport: "Print Z-Report",
-  confirmCloseShift: "Confirm Close Shift", shiftClosedSuccess: "Shift Closed — Z-Report Ready", done: "Done",
+  xReport: "Mid-Shift Report", zReport: "End of Shift Report", printXReport: "Print Mid-Shift Report", printZReport: "Print End of Shift Report",
+  confirmCloseShift: "Confirm Close Shift", shiftClosedSuccess: "Shift Closed — End of Shift Report Ready", done: "Done",
   shiftNameRequired: "Enter the cashier name.", shiftFloatInvalid: "Enter a valid amount (0 or higher).",
   movementInvalid: "Enter an amount greater than 0 and a reason.", countedInvalid: "Enter a valid counted cash amount (0 or higher).",
 };
@@ -118,8 +118,8 @@ const ar: Record<TKey, string> = {
   cashMovements: "حركات صندوق النقد", noMovements: "لا توجد حركات نقدية مسجلة",
   cashSales: "المبيعات النقدية", nonCashSales: "مبيعات البطاقة / غير النقدية", expectedCash: "النقد المتوقع في الصندوق",
   countedCash: "النقد المعدود فعليًا", discrepancy: "العجز / الزيادة", exact: "مطابق", over: "زيادة", short: "عجز",
-  xReport: "تقرير منتصف الوردية (X)", zReport: "تقرير إغلاق الوردية (Z)", printXReport: "طباعة تقرير X", printZReport: "طباعة تقرير Z",
-  confirmCloseShift: "تأكيد إغلاق الوردية", shiftClosedSuccess: "تم إغلاق الوردية — تقرير Z جاهز", done: "تم",
+  xReport: "تقرير منتصف الوردية", zReport: "تقرير إغلاق الوردية", printXReport: "طباعة تقرير منتصف الوردية", printZReport: "طباعة تقرير إغلاق الوردية",
+  confirmCloseShift: "تأكيد إغلاق الوردية", shiftClosedSuccess: "تم إغلاق الوردية — تقرير الإغلاق جاهز", done: "تم",
   shiftNameRequired: "أدخل اسم الكاشير.", shiftFloatInvalid: "أدخل مبلغًا صالحًا (0 أو أكثر).",
   movementInvalid: "أدخل مبلغًا أكبر من 0 مع ذكر السبب.", countedInvalid: "أدخل مبلغ النقد المعدود (0 أو أكثر).",
 };
