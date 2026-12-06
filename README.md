@@ -2,7 +2,7 @@
 
 Point-of-sale web app (cashier, barista/kitchen display, customer display, inventory, admin, reports). Being developed for Saudi coffee shops. Created by Alanzalon Enterprise.
 
-> **Status:** prototype. All data is stored **only in this browser** (localStorage key `alanzalon-pos-v2`). Clearing browser data, private mode, or another device means data is lost. There is no login, server, or backup yet. The admin PIN is a convenience gate, not security. Currency/tax currently default to PHP and 12% VAT; SAR, 15% VAT, Arabic/RTL are planned. No ZATCA compliance is implemented.
+> **Status:** prototype. The POS still stores its working data **only in this browser** (localStorage key `alanzalon-pos-v2`). Clearing browser data, private mode, or another device means that data is unavailable. Lovable Cloud is connected with a database foundation, but checkout, products and shifts are **not yet synchronized** to it. There is no app sign-in screen yet. The admin PIN remains a convenience gate, not security. SAR, configurable VAT and Arabic/RTL are available. No ZATCA compliance is implemented.
 
 ## Stack
 TanStack Start v1 (React 19), Vite, Tailwind CSS v4, shadcn/Radix UI, TypeScript, Vitest.
@@ -54,3 +54,17 @@ Verified in the Lovable sandbox (Bun): tests pass, `build:node` succeeds, and th
 
 ## Deployment
 The build uses `@lovable.dev/vite-tanstack-config` (public npm package), which targets Cloudflare Workers by default. Running and deploying outside Lovable has not been verified yet; that is the next portability step.
+
+## Database foundation (Phase 1)
+Lovable Cloud now contains businesses, protected business membership/roles, POS settings, products, orders, shifts and cash drawer movements. Every table has row-level security. No anonymous access is granted. The current frontend PIN does not authorize database access.
+
+Orders keep immutable-at-sale item/modifier/note and payment snapshots as JSON, including historical currency, split payments and unpaid status. Related shifts must belong to the same business. Baristas can update preparation status only, not financial fields. This is a storage foundation, not server-side checkout validation or inventory synchronization.
+
+The database is intentionally empty: no real browser sales were imported and no demo business was assigned to an invented owner. The next phase needs an authenticated business owner, sign-in/business setup, and a reviewed import of that owner's existing browser records before switching the shared POS store to online persistence. Do not clear `alanzalon-pos-v2` or assume these records are backed up.
+
+### Portability and backups
+- The complete applied SQL is versioned in `drizzle/migrations/`; retain it with the generated migration journal. Do not manually edit managed migration history.
+- Cloud enabling added generated clients, public environment configuration, authentication middleware and dependencies. Online operation will require compatible authentication, database access and hosting outside Lovable. These SQL files reference `auth.uid()` and the `authenticated`, `anon`, and `service_role` roles; they do **not** work unchanged on a bare PostgreSQL server without those equivalents.
+- `.env` contains generated public connection configuration, not private credentials. Keep secrets out of browser environment variables. Do not replace the committed Cloud configuration when running the connected app.
+- For Cloud database export, use **More → Database → Manage → Settings → Export data**. Browser-local records are not included in that export until imported.
+- Verify restore procedures and a clean standalone deployment before claiming operational independence. Cloud hosting/compute can have ongoing costs separate from development credits; no paid plan or publishing was requested here.

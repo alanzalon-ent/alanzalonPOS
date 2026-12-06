@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796522807166,
+      "tag": "0000_pos_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796522839879,
+      "tag": "0001_pos_tenant_reference_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796522930409,
+      "tag": "0002_allow_barista_status_without_shift_access",
+      "breakpoints": true
+    }
+  ]
+}

@@ -32,3 +32,13 @@
 - [x] Add Shift & Cash Drawer modal (Open Shift, live X-Report, Cash In/Out entry, Close Shift Z-Report balancing with Over/Short discrepancy and print support).
 - [x] Add Shift History tab in Reports panel with expandable Z-Reports and reprint support, plus full English/Arabic RTL translations.
 - [x] Verify unit tests (31 passed), preview build (OK), standalone Node build (OK), and end-to-end browser flows (desktop & mobile, EN & AR).
+
+## Database foundation — Phase 1
+- [x] Enable Lovable Cloud without changing the local checkout or wiping browser records.
+- [x] Create tenant-scoped settings, products, orders, shifts and movements with protected memberships and role policies.
+- [x] Add cross-business shift-reference protection and barista status-only updates.
+- [x] Verify live RLS/grants/triggers and anonymous-access denial on all seven tables; 35 tests passed, preview and standalone Node builds passed, browser cash checkout/change/refresh/stock checks passed.
+- [x] Document database scope and preserve portable SQL plus generated configuration in the repository.
+- Authenticated multi-business and per-role behavior tests remain unverified until sign-in/business setup; security-definition tests do not prove live tenant isolation.
+- [ ] Seed/import catalog and existing sales after authenticated owner/business setup in Phase 2; no fabricated owner or production rows.
+- [ ] Phase 2: authenticated POS persistence and multi-device verification; browser-local records are not yet backed up online.
