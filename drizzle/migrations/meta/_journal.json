@@ -22,6 +22,13 @@
       "when": 1796522930409,
       "tag": "0002_allow_barista_status_without_shift_access",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796941427291,
+      "tag": "0003_authenticated_pos_sync",
+      "breakpoints": true
     }
   ]
 }

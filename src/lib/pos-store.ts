@@ -24,7 +24,7 @@ export const isLanguage = (v: unknown): v is Language => v === "en" || v === "ar
 export interface StoreDetails { name: string; owner: string; logo: string; address: string; contact: string; instagram: string; }
 export interface PosSettings { itemDiscounts: boolean; currency: Currency; paymentOptions: string[]; vatRate?: number; specialRequests?: SpecialRequestPreset[]; }
 export interface PersonRecord { id: string; name: string; contact: string; }
-export interface OrderLine { name: string; qty: number; price: number; addons?: SpecialRequestPreset[]; note?: string; }
+export interface OrderLine { name: string; qty: number; price: number; productId?: string; addons?: SpecialRequestPreset[]; note?: string; }
 export interface Order {
   id: string; number: number; lines: OrderLine[];
   orderType?: OrderType | null; pagerNumber?: string;
@@ -64,7 +64,7 @@ export const seedProducts: Product[] = [
   P("17", "Coffee Beans 250g", "Retail", 450, 16, "🫘"), P("18", "Tumbler", "Retail", 590, 6, "🥤"),
 ];
 
-interface State {
+export interface State {
   products: Product[]; cart: CartLine[]; orders: Order[]; held: HeldOrder[];
   discountOn: boolean; taxOn: boolean; connected: boolean; nextNumber: number;
   store: StoreDetails; settings: PosSettings; staff: PersonRecord[]; customers: PersonRecord[];
@@ -80,15 +80,42 @@ const initialState: State = { products: seedProducts, cart: [], orders: [], held
 };
 let state: State = initialState;
 const STORAGE_KEY = "alanzalon-pos-v2";
+let activeStorageKey = STORAGE_KEY;
+export interface PosPersistence {
+  validate(previous: State, next: State): void;
+  changed(previous: State, next: State): void;
+}
+let persistence: PosPersistence | null = null;
+export function getPosState(): State { return state; }
+export function installPosPersistence(adapter: PosPersistence | null) { persistence = adapter; }
+export function replacePosState(snapshot: Partial<State>, storageKey?: string) {
+  if (storageKey) activeStorageKey = storageKey;
+  const adapter = persistence;
+  persistence = null;
+  try { set(snapshot); } finally { persistence = adapter; }
+}
+export function restoreLocalPos() {
+  persistence = null;
+  activeStorageKey = STORAGE_KEY;
+  hydrated = false;
+  state = initialState;
+  pos.hydrate();
+  listeners.forEach((l) => l());
+}
+export function emptyPosState(): State { return { ...initialState, products: [], settings: { ...initialState.settings, currency: "SAR", vatRate: SAUDI_VAT_RATE, paymentOptions: ["Cash", "Card", "mada"], specialRequests: [] } }; }
 let hydrated = false;
 const listeners = new Set<() => void>();
 const set = (patch: Partial<State>) => {
-  state = { ...state, ...patch };
+  const previous = state;
+  const next = { ...state, ...patch };
+  persistence?.validate(previous, next);
+  state = next;
   if (hydrated && typeof window !== "undefined") {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, connected: true, storageError: false })); }
+    try { localStorage.setItem(activeStorageKey, JSON.stringify({ ...state, connected: true, storageError: false })); }
     catch { state = { ...state, storageError: true }; }
   }
   listeners.forEach((l) => l());
+  persistence?.changed(previous, state);
 };
 const subscribe = (l: () => void) => { listeners.add(l); return () => listeners.delete(l); };
 
@@ -275,7 +302,7 @@ export const pos = {
     const order: Order = {
       id: crypto.randomUUID(), number: state.nextNumber,
       lines: state.cart.map((l) => ({
-        name: l.product.name, qty: l.qty, price: lineUnitPrice(l),
+        name: l.product.name, qty: l.qty, price: lineUnitPrice(l), productId: l.product.id,
         ...(l.addons?.length ? { addons: l.addons } : {}),
         ...(l.note?.trim() ? { note: l.note.trim() } : {}),
       })),
@@ -293,7 +320,7 @@ export const pos = {
       orders: [order, ...state.orders], nextNumber: state.nextNumber + 1, cart: [], discountOn: false, orderType: null, pagerNumber: "",
       products: state.products.map((p) => ({ ...p, stock: p.stock - (sold.get(p.id) ?? 0) })),
     });
-    postOrder(order).catch(() => set({ connected: false }));
+    if (!persistence) postOrder(order).catch(() => set({ connected: false }));
     return order;
   },
   sendToKitchen(): Order {
@@ -304,7 +331,7 @@ export const pos = {
     const order: Order = {
       id: crypto.randomUUID(), number: state.nextNumber,
       lines: state.cart.map((l) => ({
-        name: l.product.name, qty: l.qty, price: lineUnitPrice(l),
+        name: l.product.name, qty: l.qty, price: lineUnitPrice(l), productId: l.product.id,
         ...(l.addons?.length ? { addons: l.addons } : {}),
         ...(l.note?.trim() ? { note: l.note.trim() } : {}),
       })),
@@ -318,7 +345,7 @@ export const pos = {
       orders: [order, ...state.orders], nextNumber: state.nextNumber + 1, cart: [], discountOn: false, orderType: null, pagerNumber: "",
       products: state.products.map((p) => ({ ...p, stock: p.stock - (sold.get(p.id) ?? 0) })),
     });
-    postOrder(order).catch(() => set({ connected: false }));
+    if (!persistence) postOrder(order).catch(() => set({ connected: false }));
     return order;
   },
   settleOrder(id: string, method: PaymentMethod, tendered: number, payments?: PaymentSplit[]): Order {
@@ -392,7 +419,7 @@ export const pos = {
     const o = state.orders.find((x) => x.id === id); if (!o) return;
     const status = flow[o.status];
     set({ orders: state.orders.map((x) => (x.id === id ? { ...x, status } : x)) });
-    patchOrderStatus(id, status).catch(() => {});
+    if (!persistence) patchOrderStatus(id, status).catch(() => {});
   },
   restock(id: string, delta: number) {
     set({ products: state.products.map((p) => (p.id === id ? { ...p, stock: Math.max(0, p.stock + delta) } : p)) });

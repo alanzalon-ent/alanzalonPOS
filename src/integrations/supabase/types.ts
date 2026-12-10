@@ -257,6 +257,60 @@ export type Database = {
           },
         ]
       }
+      pos_sync_operations: {
+        Row: {
+          business_id: string
+          created_at: string
+          operation_id: string
+          revision: number
+        }
+        ComputedFields: never
+        Insert: {
+          business_id: string
+          created_at?: string
+          operation_id: string
+          revision: number
+        }
+        Update: {
+          business_id?: string
+          created_at?: string
+          operation_id?: string
+          revision?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pos_sync_operations_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: false
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pos_sync_state: {
+        Row: {
+          business_id: string
+          revision: number
+        }
+        ComputedFields: never
+        Insert: {
+          business_id: string
+          revision?: number
+        }
+        Update: {
+          business_id?: string
+          revision?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pos_sync_state_business_id_fkey"
+            columns: ["business_id"]
+            isOneToOne: true
+            referencedRelation: "businesses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       products: {
         Row: {
           active: boolean
@@ -364,6 +418,16 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      commit_pos_changes: {
+        Args: {
+          _business_id: string
+          _expected_revision: number
+          _import?: boolean
+          _operation_id: string
+          _patch: Json
+        }
+        Returns: number
+      }
       create_business: { Args: { _name: string }; Returns: string }
       user_business_ids: { Args: Record<PropertyKey, never>; Returns: string[] }
       user_business_ids_with: {

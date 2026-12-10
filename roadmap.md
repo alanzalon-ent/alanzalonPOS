@@ -42,3 +42,10 @@
 - Authenticated multi-business and per-role behavior tests remain unverified until sign-in/business setup; security-definition tests do not prove live tenant isolation.
 - [ ] Seed/import catalog and existing sales after authenticated owner/business setup in Phase 2; no fabricated owner or production rows.
 - [ ] Phase 2: authenticated POS persistence and multi-device verification; browser-local records are not yet backed up online.
+
+## Database Phase 2 — authenticated POS persistence
+- [ ] Add email/password sign-in, confirmation feedback, password recovery, and business setup; no personal profiles.
+- [ ] Add explicit empty-business local import and separate Cloud device storage; never silently move local sales.
+- [ ] Persist products/settings, checkout/unpaid settlement, KDS status, shifts and drawer movements with atomic, retry-safe writes.
+- [ ] Add tenant-filtered live updates, role enforcement, visible saving/errors and safe sign-out.
+- [ ] Verify tests, preview, standalone build and signed-in multi-device/tenant behavior where permitted; document limitations.
