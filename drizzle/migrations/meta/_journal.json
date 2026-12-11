@@ -29,6 +29,13 @@
       "when": 1796941427291,
       "tag": "0003_authenticated_pos_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796992606601,
+      "tag": "0004_support_cloud_product_archiving",
+      "breakpoints": true
     }
   ]
 }

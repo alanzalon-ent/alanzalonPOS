@@ -103,6 +103,39 @@ export function restoreLocalPos() {
   listeners.forEach((l) => l());
 }
 export function emptyPosState(): State { return { ...initialState, products: [], settings: { ...initialState.settings, currency: "SAR", vatRate: SAUDI_VAT_RATE, paymentOptions: ["Cash", "Card", "mada"], specialRequests: [] } }; }
+
+export function parsePosSnapshot(raw: string | null): Partial<State> | null {
+  if (!raw) return null;
+  const saved = JSON.parse(raw) as Partial<State>;
+  if (!Array.isArray(saved.products) || !Array.isArray(saved.orders) || !saved.store || !saved.settings || !Array.isArray(saved.settings.paymentOptions)) return null;
+  const safeSettings: PosSettings = {
+    itemDiscounts: Boolean(saved.settings.itemDiscounts),
+    currency: isCurrency(saved.settings.currency) ? saved.settings.currency : "PHP",
+    paymentOptions: saved.settings.paymentOptions,
+    vatRate: getVatRate(saved.settings),
+    specialRequests: Array.isArray(saved.settings.specialRequests)
+      ? saved.settings.specialRequests.filter((r): r is SpecialRequestPreset => Boolean(r && typeof r.id === "string" && typeof r.label === "string" && typeof r.price === "number" && r.price >= 0))
+      : defaultSpecialRequests,
+  };
+  return {
+    ...saved,
+    settings: safeSettings,
+    orderType: isOrderType(saved.orderType) ? saved.orderType : null,
+    pagerNumber: typeof saved.pagerNumber === "string" ? saved.pagerNumber : "",
+    language: isLanguage(saved.language) ? saved.language : "en",
+    activeShift: isValidShift(saved.activeShift, isCurrency) ? saved.activeShift : null,
+    shifts: Array.isArray(saved.shifts) ? saved.shifts.filter((s) => isValidShift(s, isCurrency)) : [],
+    connected: true,
+    storageError: false,
+  };
+}
+
+export function readStoredPosSnapshot(storageKey = STORAGE_KEY): Partial<State> | null {
+  if (typeof window === "undefined") return null;
+  try { return parsePosSnapshot(localStorage.getItem(storageKey)); }
+  catch { return null; }
+}
+export function readLocalPosSnapshot() { return readStoredPosSnapshot(STORAGE_KEY); }
 let hydrated = false;
 const listeners = new Set<() => void>();
 const set = (patch: Partial<State>) => {
@@ -197,32 +230,8 @@ export const pos = {
     if (hydrated || typeof window === "undefined") return;
     hydrated = true;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw) as Partial<State>;
-        if (Array.isArray(saved.products) && Array.isArray(saved.orders) && saved.store && saved.settings && Array.isArray(saved.settings.paymentOptions)) {
-          const safeSettings: PosSettings = {
-            itemDiscounts: Boolean(saved.settings.itemDiscounts),
-            currency: isCurrency(saved.settings.currency) ? saved.settings.currency : "PHP",
-            paymentOptions: saved.settings.paymentOptions,
-            vatRate: getVatRate(saved.settings),
-            specialRequests: Array.isArray(saved.settings.specialRequests)
-              ? saved.settings.specialRequests.filter((r): r is SpecialRequestPreset => Boolean(r && typeof r.id === "string" && typeof r.label === "string" && typeof r.price === "number" && r.price >= 0))
-              : defaultSpecialRequests,
-          };
-          set({
-            ...saved,
-            settings: safeSettings,
-            orderType: isOrderType(saved.orderType) ? saved.orderType : null,
-            pagerNumber: typeof saved.pagerNumber === "string" ? saved.pagerNumber : "",
-            language: isLanguage(saved.language) ? saved.language : "en",
-            activeShift: isValidShift(saved.activeShift, isCurrency) ? saved.activeShift : null,
-            shifts: Array.isArray(saved.shifts) ? saved.shifts.filter((s) => isValidShift(s, isCurrency)) : [],
-            connected: true,
-            storageError: false,
-          });
-        }
-      }
+      const saved = readStoredPosSnapshot();
+      if (saved) set(saved);
     } catch { set({ storageError: true }); }
   },
   setLanguage: (language: Language) => { if (isLanguage(language)) set({ language }); },
