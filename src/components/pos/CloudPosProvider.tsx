@@ -191,7 +191,7 @@ export function CloudPosProvider({ children, queryClient }: { children: ReactNod
     setBusiness(null);
     setBusinesses([]);
     setNotice(initialNotice);
-    await navigate({ to: "/auth", replace: true });
+    await navigate({ to: "/", replace: true });
   }, [navigate, queryClient]);
 
   return <CloudPosContext.Provider value={{

@@ -15,6 +15,7 @@ import {
   type Shift,
   type State,
   type StoreDetails,
+  type SpecialRequestPreset,
 } from "./pos-store";
 
 export type BusinessRole = Database["public"]["Enums"]["business_role"];
@@ -196,7 +197,7 @@ export function assertCloudChangeAllowed(role: BusinessRole, previous: State, ne
 function parseOrderLines(value: unknown): OrderLine[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((line) => {
-    if (!isRecord(line) || typeof line.name !== "string" || typeof line.qty !== "number" || typeof line.price !== "number") return [];
+    if (!isRecord(line) || typeof line["name"] !== "string" || typeof line["qty"] !== "number" || typeof line["price"] !== "number") return [];
     return [line as unknown as OrderLine];
   });
 }
@@ -215,6 +216,7 @@ function productFromCloud(row: ProductRow): Product {
 
 function orderFromCloud(row: OrderRow): Order {
   const currency = isCurrency(row.currency) ? row.currency : "SAR";
+  const paidAt = timestamp(row.paid_at);
   const payments = Array.isArray(row.payments) ? row.payments as unknown as PaymentSplit[] : undefined;
   return {
     id: row.id,
@@ -232,7 +234,7 @@ function orderFromCloud(row: OrderRow): Order {
     change: Number(row.change),
     ...(payments ? { payments } : {}),
     paymentStatus: row.payment_status === "Unpaid" ? "Unpaid" : "Paid",
-    ...(timestamp(row.paid_at) !== undefined ? { paidAt: timestamp(row.paid_at) } : {}),
+    ...(paidAt !== undefined ? { paidAt } : {}),
     ...(row.shift_id ? { shiftId: row.shift_id } : {}),
     status: orderStatuses.includes(row.status as Order["status"]) ? row.status as Order["status"] : "Pending",
     createdAt: timestamp(row.created_at) ?? Date.now(),
@@ -256,9 +258,9 @@ export function cloudRowsToSnapshot(input: CloudSnapshotInput): Partial<State> {
   const details = isRecord(input.settings?.store_details) ? input.settings.store_details : {};
   const store: StoreDetails = {
     ...emptyStore(),
-    name: text(details.name) || input.business.name,
-    owner: text(details.owner), logo: text(details.logo), address: text(details.address),
-    contact: text(details.contact), instagram: text(details.instagram),
+    name: text(details["name"]) || input.business.name,
+    owner: text(details["owner"]), logo: text(details["logo"]), address: text(details["address"]),
+    contact: text(details["contact"]), instagram: text(details["instagram"]),
   };
   const currency = isCurrency(input.business.currency) ? input.business.currency : defaults.settings.currency;
   const paymentOptions = input.settings?.payment_options?.length ? input.settings.payment_options : defaults.settings.paymentOptions;
@@ -266,10 +268,10 @@ export function cloudRowsToSnapshot(input: CloudSnapshotInput): Partial<State> {
     itemDiscounts: input.settings?.item_discounts ?? defaults.settings.itemDiscounts,
     currency,
     paymentOptions,
-    vatRate: getVatRate({ vatRate: input.settings?.vat_rate }),
+    vatRate: getVatRate(input.settings ? { vatRate: input.settings.vat_rate } : {}),
     specialRequests: Array.isArray(input.settings?.special_requests)
-      ? getSpecialRequests({ specialRequests: input.settings.special_requests as unknown as State["settings"]["specialRequests"] })
-      : defaults.settings.specialRequests,
+      ? getSpecialRequests({ specialRequests: input.settings.special_requests as unknown as SpecialRequestPreset[] })
+      : getSpecialRequests(defaults.settings),
   };
   const orders = input.orders.map(orderFromCloud);
   const movementsByShift = new Map<string, MovementRow[]>();
@@ -279,6 +281,7 @@ export function cloudRowsToSnapshot(input: CloudSnapshotInput): Partial<State> {
   let activeShift: Shift | null = null;
   const shifts: Shift[] = [];
   for (const row of input.shifts) {
+    const closedAt = timestamp(row.closed_at);
     const shift: Shift = {
       id: row.id,
       cashierName: row.cashier_name,
@@ -292,7 +295,7 @@ export function cloudRowsToSnapshot(input: CloudSnapshotInput): Partial<State> {
         reason: movement.reason,
         at: timestamp(movement.created_at) ?? Date.now(),
       })),
-      ...(timestamp(row.closed_at) !== undefined ? { closedAt: timestamp(row.closed_at) } : {}),
+      ...(closedAt !== undefined ? { closedAt } : {}),
       ...(row.counted_cash !== null ? { countedCash: Number(row.counted_cash) } : {}),
       ...(row.discrepancy !== null ? { discrepancy: Number(row.discrepancy) } : {}),
       ...(isRecord(row.summary) ? { summary: row.summary as unknown as NonNullable<Shift["summary"]> } : {}),
