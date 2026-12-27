@@ -1,0 +1,1 @@
+{"$schema":"https://openapi.vercel.sh/vercel.json","buildCommand":"bun x vite build --config vite.vercel.config.ts","framework":null,"installCommand":"bun install"}

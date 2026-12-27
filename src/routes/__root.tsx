@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { useSession } from "../lib/auth";
 
 function NotFoundComponent() {
   return (
@@ -122,6 +123,24 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const router = useRouter();
+  const { session, loading } = useSession();
+  const pathname = router.state.location.pathname;
+
+  useEffect(() => {
+    if (loading) return;
+    if (!session && pathname !== "/login") {
+      router.navigate({ to: "/login" });
+    }
+  }, [loading, session, pathname, router]);
+
+  if (loading || (!session && pathname !== "/login")) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <p className="text-sm text-muted-foreground">Loading…</p>
+      </div>
+    );
+  }
 
   return (
     <QueryClientProvider client={queryClient}>

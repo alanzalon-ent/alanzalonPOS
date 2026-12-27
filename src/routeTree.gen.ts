@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as DisplayRouteImport } from './routes/display'
 import { Route as InventoryRouteImport } from './routes/inventory'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as OrdersRouteImport } from './routes/orders'
 
 const IndexRoute = IndexRouteImport.update({
@@ -29,6 +30,11 @@ const InventoryRoute = InventoryRouteImport.update({
   path: '/inventory',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OrdersRoute = OrdersRouteImport.update({
   id: '/orders',
   path: '/orders',
@@ -39,12 +45,14 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/display': typeof DisplayRoute
   '/inventory': typeof InventoryRoute
+  '/login': typeof LoginRoute
   '/orders': typeof OrdersRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/display': typeof DisplayRoute
   '/inventory': typeof InventoryRoute
+  '/login': typeof LoginRoute
   '/orders': typeof OrdersRoute
 }
 export interface FileRoutesById {
@@ -52,20 +60,22 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/display': typeof DisplayRoute
   '/inventory': typeof InventoryRoute
+  '/login': typeof LoginRoute
   '/orders': typeof OrdersRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/display' | '/inventory' | '/orders'
+  fullPaths: '/' | '/display' | '/inventory' | '/login' | '/orders'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/display' | '/inventory' | '/orders'
-  id: '__root__' | '/' | '/display' | '/inventory' | '/orders'
+  to: '/' | '/display' | '/inventory' | '/login' | '/orders'
+  id: '__root__' | '/' | '/display' | '/inventory' | '/login' | '/orders'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   DisplayRoute: typeof DisplayRoute
   InventoryRoute: typeof InventoryRoute
+  LoginRoute: typeof LoginRoute
   OrdersRoute: typeof OrdersRoute
 }
 
@@ -92,6 +102,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InventoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/orders': {
       id: '/orders'
       path: '/orders'
@@ -106,6 +123,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   DisplayRoute: DisplayRoute,
   InventoryRoute: InventoryRoute,
+  LoginRoute: LoginRoute,
   OrdersRoute: OrdersRoute,
 }
 export const routeTree = rootRouteImport
