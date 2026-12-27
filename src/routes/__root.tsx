@@ -11,7 +11,6 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
 import { useSession } from "../lib/auth";
 
 function NotFoundComponent() {
@@ -40,7 +39,6 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
 
   return (
@@ -84,7 +82,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Alanzalon Enterprise POS" },
       { name: "description", content: "Point of Sale for cafes, restaurants and retail shops." },
-      { name: "author", content: "Lovable" },
+      { name: "author", content: "Alanzalon Enterprise" },
       { property: "og:title", content: "Alanzalon Enterprise POS" },
       { property: "og:description", content: "Point of Sale for cafes, restaurants and retail shops." },
       { property: "og:type", content: "website" },
