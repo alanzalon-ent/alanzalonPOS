@@ -93,7 +93,7 @@ begin
       raise exception 'INVALID_ID: product id %', _item ->> 'id';
     end if;
   end loop;
-  for _id in select value from jsonb_array_elements_text(coalesce(_patch -> 'deleted_product_ids', '[]'::jsonb))
+  for _id in select elem from jsonb_array_elements_text(coalesce(_patch -> 'deleted_product_ids', '[]'::jsonb)) as elem
   loop
     if _id !~ _uuid_re then
       raise exception 'INVALID_ID: deleted product id %', _id;
@@ -189,7 +189,7 @@ begin
       end,
       coalesce((_patch -> 'settings' ->> 'item_discounts')::boolean, false),
       coalesce(
-        (select array_agg(value) from jsonb_array_elements_text(_patch -> 'settings' -> 'payment_options')),
+        (select array_agg(elem) from jsonb_array_elements_text(_patch -> 'settings' -> 'payment_options') as elem),
         array['Cash', 'Card']
       ),
       coalesce(_patch -> 'settings' -> 'special_requests', '[]'::jsonb),
