@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeTotals, seedProducts, validAdminPin, peso, salesForDate, pos, type Order, type CartLine } from "./pos-store";
+import { computeTotals, seedProducts, validAdminPin, peso, salesForDate, pos, normalizeOrderStatus, type Order, type CartLine } from "./pos-store";
 
 const product = seedProducts[0];
 if (!product) throw new Error("Missing test product");
@@ -38,5 +38,14 @@ describe("administration and reporting", () => {
     expect(report.gross).toBe(200);
     expect(report.net).toBe(179.2);
     expect(report.transactions[0]?.number).toBe(101);
+  });
+});
+
+describe("order status flow", () => {
+  it("has no Preparing step and normalizes legacy values", () => {
+    expect(normalizeOrderStatus("Preparing")).toBe("Pending");
+    expect(normalizeOrderStatus("Ready")).toBe("Ready");
+    expect(normalizeOrderStatus("Done")).toBe("Done");
+    expect(normalizeOrderStatus(undefined)).toBe("Pending");
   });
 });

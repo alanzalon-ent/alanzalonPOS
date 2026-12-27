@@ -25,6 +25,10 @@ export interface StoreDetails { name: string; owner: string; logo: string; addre
 export interface PosSettings { itemDiscounts: boolean; currency: Currency; paymentOptions: string[]; vatRate?: number; specialRequests?: SpecialRequestPreset[]; }
 export interface PersonRecord { id: string; name: string; contact: string; }
 export interface OrderLine { name: string; qty: number; price: number; productId?: string; category?: Category; addons?: SpecialRequestPreset[]; note?: string; }
+export type OrderStatus = "Pending" | "Ready" | "Done";
+/** Legacy orders stored as "Preparing" (removed step) load as "Pending". */
+export const normalizeOrderStatus = (value: unknown): OrderStatus =>
+  value === "Ready" || value === "Done" ? value : "Pending";
 export interface Order {
   id: string; number: number; lines: OrderLine[];
   orderType?: OrderType | null; pagerNumber?: string;
@@ -33,7 +37,7 @@ export interface Order {
   payments?: PaymentSplit[];
   paymentStatus?: PaymentStatus; paidAt?: number;
   shiftId?: string;
-  status: "Pending" | "Preparing" | "Ready" | "Done"; createdAt: number; currency?: Currency;
+  status: OrderStatus; createdAt: number; currency?: Currency;
 }
 export interface HeldOrder { id: string; lines: CartLine[]; at: number; orderType?: OrderType | null; pagerNumber?: string; }
 
@@ -119,6 +123,7 @@ export function parsePosSnapshot(raw: string | null): Partial<State> | null {
   };
   return {
     ...saved,
+    orders: saved.orders.map((order) => ({ ...order, status: normalizeOrderStatus(order.status) })),
     settings: safeSettings,
     orderType: isOrderType(saved.orderType) ? saved.orderType : null,
     pagerNumber: typeof saved.pagerNumber === "string" ? saved.pagerNumber : "",
@@ -424,9 +429,9 @@ export const pos = {
     return closed;
   },
   advance(id: string) {
-    const flow = { Pending: "Preparing", Preparing: "Ready", Ready: "Done", Done: "Done" } as const;
+    const flow = { Pending: "Ready", Ready: "Done", Done: "Done" } as const;
     const o = state.orders.find((x) => x.id === id); if (!o) return;
-    const status = flow[o.status];
+    const status = flow[normalizeOrderStatus(o.status)];
     set({ orders: state.orders.map((x) => (x.id === id ? { ...x, status } : x)) });
     if (!persistence) patchOrderStatus(id, status).catch(() => {});
   },

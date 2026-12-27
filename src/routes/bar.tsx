@@ -4,7 +4,7 @@ import { StationDisplay } from "@/components/pos/StationDisplay";
 export const Route = createFileRoute("/bar")({
   head: () => ({ meta: [
     { title: "Bar Display — Alanzalon Enterprise POS" },
-    { name: "description", content: "Barista queue of pending, preparing and ready drink orders." },
+    { name: "description", content: "Barista queue of pending and ready drink orders." },
   ] }),
   component: () => <StationDisplay station="bar" />,
 });

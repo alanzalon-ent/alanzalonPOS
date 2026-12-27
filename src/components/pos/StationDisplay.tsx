@@ -8,8 +8,7 @@ import { Button } from "@/components/ui/button";
 import { useT, type TKey } from "@/lib/i18n";
 
 const cols: { status: Order["status"]; tone: string; action: TKey }[] = [
-  { status: "Pending", tone: "bg-warning", action: "start" },
-  { status: "Preparing", tone: "bg-info", action: "markReady" },
+  { status: "Pending", tone: "bg-warning", action: "markReady" },
   { status: "Ready", tone: "bg-success", action: "tapDone" },
 ];
 
@@ -26,7 +25,7 @@ const labelKey: Record<StationKind, TKey> = {
  * cashier hands them over at the counter.
  *
  * Tapping a card advances the whole order's status
- * (Pending -> Preparing -> Ready -> Done); stations share one order
+ * (Pending -> Ready -> Done); stations share one order
  * status in this phase.
  */
 export function StationDisplay({ station }: { station: StationKind }) {
@@ -41,7 +40,7 @@ export function StationDisplay({ station }: { station: StationKind }) {
   return (
     <div className="min-h-screen bg-shell">
       {station === "all" ? <TopNav /> : <DeviceHeader labelKey={labelKey[station]} />}
-      <main className="grid gap-4 p-4 md:grid-cols-3">
+      <main className="grid gap-4 p-4 md:grid-cols-2">
         {cols.map((c) => {
           const list = entries.filter((e) => e.order.status === c.status).reverse();
           return (

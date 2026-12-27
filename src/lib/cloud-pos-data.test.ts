@@ -47,4 +47,11 @@ describe("Cloud snapshot optional fields", () => {
     expect(snapshot.shifts?.[0]?.closedAt).toBe(Date.parse(shift.closed_at));
     expect(snapshot.activeShift).toBeNull();
   });
+  it("normalizes legacy Preparing orders to Pending", () => {
+    const rows = input();
+    const order = rows.orders[0];
+    if (!order) throw new Error("Missing fixture");
+    order.status = "Preparing";
+    expect(cloudRowsToSnapshot(rows).orders?.[0]?.status).toBe("Pending");
+  });
 });

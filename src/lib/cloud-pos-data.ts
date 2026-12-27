@@ -5,6 +5,7 @@ import {
   getVatRate,
   isCurrency,
   isOrderType,
+  normalizeOrderStatus,
   type CartLine,
   type Category,
   type Currency,
@@ -36,7 +37,6 @@ type SettingsRow = Database["public"]["Tables"]["pos_settings"]["Row"];
 type BusinessRow = Database["public"]["Tables"]["businesses"]["Row"];
 
 const categories: Category[] = ["Coffee", "Non-Coffee", "Pastries", "Meals", "Retail"];
-const orderStatuses: Order["status"][] = ["Pending", "Preparing", "Ready", "Done"];
 const emptyStore = (): StoreDetails => ({ name: "", owner: "", logo: "", address: "", contact: "", instagram: "" });
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const text = (value: unknown) => typeof value === "string" ? value : "";
@@ -76,7 +76,7 @@ export function orderToCloud(order: Order): Record<string, unknown> {
     payments: order.payments ?? null,
     payment_status: order.paymentStatus ?? "Paid",
     paid_at: order.paidAt ? iso(order.paidAt) : null,
-    status: order.status,
+    status: normalizeOrderStatus(order.status),
     created_at: iso(order.createdAt),
   };
 }
@@ -237,7 +237,7 @@ function orderFromCloud(row: OrderRow): Order {
     paymentStatus: row.payment_status === "Unpaid" ? "Unpaid" : "Paid",
     ...(paidAt !== undefined ? { paidAt } : {}),
     ...(row.shift_id ? { shiftId: row.shift_id } : {}),
-    status: orderStatuses.includes(row.status as Order["status"]) ? row.status as Order["status"] : "Pending",
+    status: normalizeOrderStatus(row.status),
     createdAt: timestamp(row.created_at) ?? Date.now(),
     currency,
   };

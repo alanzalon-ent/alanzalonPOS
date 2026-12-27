@@ -1,11 +1,12 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { LayoutGrid, ChefHat, Coffee, MonitorSmartphone, Boxes, LockKeyhole, Settings, Languages, Wallet, LogOut, type LucideIcon } from "lucide-react";
+import { LayoutGrid, ChefHat, Coffee, MonitorSmartphone, Boxes, LockKeyhole, Settings, Languages, Wallet, LogOut, History, type LucideIcon } from "lucide-react";
 import { useT, type TKey } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { AdminPanel } from "./AdminPanel";
 import { ReportsPanel } from "./ReportsPanel";
 import { ShiftModal } from "./ShiftModal";
+import { HistoryPanel } from "./HistoryPanel";
 import { pos, usePos } from "@/lib/pos-store";
 import { useCloudPos } from "./CloudPosProvider";
 import { stationOrders } from "@/lib/device";
@@ -22,7 +23,7 @@ const tabs = [
 export function TopNav() {
   const navigate = useNavigate();
   const { user, signOut } = useCloudPos();
-  const [panel, setPanel] = useState<"admin" | "reports" | "shift" | null>(null);
+  const [panel, setPanel] = useState<"admin" | "reports" | "shift" | "history" | null>(null);
   const store = usePos((s) => s.store);
   const activeShift = usePos((s) => s.activeShift);
   const storageError = usePos((s) => s.storageError);
@@ -63,6 +64,9 @@ export function TopNav() {
           <Button variant="secondary" onClick={() => pos.setLanguage(lang === "ar" ? "en" : "ar")} className="gap-1.5 px-2.5 sm:px-3" aria-label={t("language")} lang={lang === "ar" ? "en" : "ar"}><Languages />{t("language")}</Button>
           <Button onClick={() => setPanel("admin")} className="gap-1.5 px-2.5 sm:px-3"><LockKeyhole />{t("admin")}</Button>
           <Button variant="secondary" onClick={() => setPanel("reports")} className="gap-1.5 px-2.5 sm:px-3" aria-label={t("settingsReports")}><Settings /><span className="hidden sm:inline">{t("settingsReports")}</span><span className="sm:hidden">{t("reports")}</span></Button>
+          <Button variant="secondary" onClick={() => setPanel("history")} className="gap-1.5 px-2.5 sm:px-3" aria-label={t("history")} title={t("history")}>
+            <History /><span className="hidden sm:inline">{t("history")}</span>
+          </Button>
           <Button variant="secondary" onClick={() => navigate({ to: "/device" })} className="gap-1.5 px-2.5 sm:px-3" aria-label={t("switchDevice")}>
             <MonitorSmartphone /><span className="hidden sm:inline">{t("switchDevice")}</span>
           </Button>
@@ -87,6 +91,7 @@ export function TopNav() {
       {panel === "admin" && <AdminPanel onClose={() => setPanel(null)} />}
       {panel === "reports" && <ReportsPanel onClose={() => setPanel(null)} />}
       {panel === "shift" && <ShiftModal onClose={() => setPanel(null)} />}
+      {panel === "history" && <HistoryPanel onClose={() => setPanel(null)} />}
     </header>
   );
 }
