@@ -1,5 +1,5 @@
-import { Link } from "@tanstack/react-router";
-import { LayoutGrid, ChefHat, MonitorSmartphone, Boxes, LockKeyhole, Settings, Languages, Wallet, type LucideIcon } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { LayoutGrid, ChefHat, MonitorSmartphone, Boxes, LockKeyhole, Settings, Languages, Wallet, LogOut, type LucideIcon } from "lucide-react";
 import { useT, type TKey } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { AdminPanel } from "./AdminPanel";
 import { ReportsPanel } from "./ReportsPanel";
 import { ShiftModal } from "./ShiftModal";
 import { pos, usePos } from "@/lib/pos-store";
+import { signOut, useSession } from "@/lib/auth";
 
 const tabs = [
   { to: "/", label: "cashier", icon: LayoutGrid },
@@ -16,6 +17,8 @@ const tabs = [
 ] as const satisfies readonly { to: string; label: TKey; icon: LucideIcon }[];
 
 export function TopNav() {
+  const navigate = useNavigate();
+  const { user } = useSession();
   const [panel, setPanel] = useState<"admin" | "reports" | "shift" | null>(null);
   const store = usePos((s) => s.store);
   const activeShift = usePos((s) => s.activeShift);
@@ -51,6 +54,11 @@ export function TopNav() {
           <Button variant="secondary" onClick={() => pos.setLanguage(lang === "ar" ? "en" : "ar")} className="gap-1.5 px-2.5 sm:px-3" aria-label={t("language")} lang={lang === "ar" ? "en" : "ar"}><Languages />{t("language")}</Button>
           <Button onClick={() => setPanel("admin")} className="gap-1.5 px-2.5 sm:px-3"><LockKeyhole />{t("admin")}</Button>
           <Button variant="secondary" onClick={() => setPanel("reports")} className="gap-1.5 px-2.5 sm:px-3" aria-label={t("settingsReports")}><Settings /><span className="hidden sm:inline">{t("settingsReports")}</span><span className="sm:hidden">{t("reports")}</span></Button>
+          {user && (
+            <Button variant="secondary" onClick={async () => { await signOut(); navigate({ to: "/login" }); }} className="gap-1.5 px-2.5 sm:px-3" aria-label="Log out" title={user.email ?? undefined}>
+              <LogOut /><span className="hidden sm:inline">Log out</span>
+            </Button>
+          )}
         </div>
         <nav className="order-last flex w-full gap-1 overflow-x-auto">
           {tabs.map(({ to, label, icon: Icon }) => (
