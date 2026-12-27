@@ -12,6 +12,8 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { useSession } from "../lib/auth";
+import { CloudPosProvider } from "../components/pos/CloudPosProvider";
+import { DeviceGate } from "../components/pos/DeviceGate";
 
 function NotFoundComponent() {
   return (
@@ -142,8 +144,12 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <CloudPosProvider queryClient={queryClient}>
+        <DeviceGate pathname={pathname}>
+          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+          <Outlet />
+        </DeviceGate>
+      </CloudPosProvider>
     </QueryClientProvider>
   );
 }

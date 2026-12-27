@@ -221,6 +221,7 @@ export type Database = {
       pos_settings: {
         Row: {
           business_id: string
+          currency: string
           item_discounts: boolean
           payment_options: string[]
           special_requests: NonNullable<Json>
@@ -231,6 +232,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           business_id: string
+          currency?: string
           item_discounts?: boolean
           payment_options?: string[]
           special_requests?: NonNullable<Json>
@@ -240,6 +242,7 @@ export type Database = {
         }
         Update: {
           business_id?: string
+          currency?: string
           item_discounts?: boolean
           payment_options?: string[]
           special_requests?: NonNullable<Json>

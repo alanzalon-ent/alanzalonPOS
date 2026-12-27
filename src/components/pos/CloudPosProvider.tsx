@@ -15,7 +15,7 @@ type CloudPosContextValue = {
   business: CloudBusiness | null;
   connecting: boolean;
   notice: CloudSyncNotice;
-  connect: (businessId: string) => Promise<void>;
+  connect: (businessId: string, knownBusinesses?: CloudBusiness[]) => Promise<void>;
   createBusiness: (name: string, importLocal: boolean) => Promise<void>;
   importLocalData: () => Promise<void>;
   refreshBusinesses: () => Promise<void>;
@@ -79,9 +79,9 @@ export function CloudPosProvider({ children, queryClient }: { children: ReactNod
     return () => { active = false; data.subscription.unsubscribe(); };
   }, [queryClient, router]);
 
-  const connect = useCallback(async (businessId: string) => {
+  const connect = useCallback(async (businessId: string, knownBusinesses?: CloudBusiness[]) => {
     if (!user) throw new Error("Sign in before connecting a Cloud business.");
-    const selected = businesses.find((candidate) => candidate.id === businessId);
+    const selected = (knownBusinesses ?? businesses).find((candidate) => candidate.id === businessId);
     if (!selected) throw new Error("You do not have access to that business.");
     const version = ++connectionVersion.current;
     session.current?.dispose();
@@ -159,7 +159,7 @@ export function CloudPosProvider({ children, queryClient }: { children: ReactNod
     if (error) throw error;
     const list = await listBusinesses();
     setBusinesses(list);
-    await connect(data);
+    await connect(data, list);
     if (importLocal) await session.current?.importLocalData();
     await refreshBusinesses();
   }, [connect, refreshBusinesses]);
@@ -191,7 +191,7 @@ export function CloudPosProvider({ children, queryClient }: { children: ReactNod
     setBusiness(null);
     setBusinesses([]);
     setNotice(initialNotice);
-    await navigate({ to: "/", replace: true });
+    await navigate({ to: "/login", replace: true });
   }, [navigate, queryClient]);
 
   return <CloudPosContext.Provider value={{

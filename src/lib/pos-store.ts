@@ -24,7 +24,7 @@ export const isLanguage = (v: unknown): v is Language => v === "en" || v === "ar
 export interface StoreDetails { name: string; owner: string; logo: string; address: string; contact: string; instagram: string; }
 export interface PosSettings { itemDiscounts: boolean; currency: Currency; paymentOptions: string[]; vatRate?: number; specialRequests?: SpecialRequestPreset[]; }
 export interface PersonRecord { id: string; name: string; contact: string; }
-export interface OrderLine { name: string; qty: number; price: number; productId?: string; addons?: SpecialRequestPreset[]; note?: string; }
+export interface OrderLine { name: string; qty: number; price: number; productId?: string; category?: Category; addons?: SpecialRequestPreset[]; note?: string; }
 export interface Order {
   id: string; number: number; lines: OrderLine[];
   orderType?: OrderType | null; pagerNumber?: string;
@@ -311,7 +311,7 @@ export const pos = {
     const order: Order = {
       id: crypto.randomUUID(), number: state.nextNumber,
       lines: state.cart.map((l) => ({
-        name: l.product.name, qty: l.qty, price: lineUnitPrice(l), productId: l.product.id,
+        name: l.product.name, qty: l.qty, price: lineUnitPrice(l), productId: l.product.id, category: l.product.category,
         ...(l.addons?.length ? { addons: l.addons } : {}),
         ...(l.note?.trim() ? { note: l.note.trim() } : {}),
       })),
@@ -340,7 +340,7 @@ export const pos = {
     const order: Order = {
       id: crypto.randomUUID(), number: state.nextNumber,
       lines: state.cart.map((l) => ({
-        name: l.product.name, qty: l.qty, price: lineUnitPrice(l), productId: l.product.id,
+        name: l.product.name, qty: l.qty, price: lineUnitPrice(l), productId: l.product.id, category: l.product.category,
         ...(l.addons?.length ? { addons: l.addons } : {}),
         ...(l.note?.trim() ? { note: l.note.trim() } : {}),
       })),

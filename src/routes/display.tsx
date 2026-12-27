@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { TopNav } from "@/components/pos/TopNav";
+import { DeviceHeader } from "@/components/pos/DeviceHeader";
 import { computeTotals, getVatRate, lineUnitPrice, peso, usePos, vatPercent } from "@/lib/pos-store";
 import { OrderMetadata } from "@/components/pos/OrderMetadata";
 import { useT } from "@/lib/i18n";
@@ -28,7 +28,7 @@ function CFD() {
   const t = computeTotals(cart, discountOn, taxOn, vatRate);
   return (
     <div className="flex min-h-screen flex-col bg-background">
-      <TopNav />
+      <DeviceHeader labelKey="customerDisplay" />
       <main className="mx-auto grid w-full max-w-5xl flex-1 gap-6 p-4 md:grid-cols-5 md:p-8">
         <section className="rounded-3xl bg-card p-6 shadow-card md:col-span-3">
           <p className="text-sm font-semibold uppercase tracking-widest text-muted-foreground">{tr("yourOrder")}</p>

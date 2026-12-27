@@ -4,6 +4,11 @@ import { usePos, type Language } from "./pos-store";
 // stays in English; only on-screen labels are translated.
 const en = {
   cashier: "Cashier", activeOrders: "Active Orders", customerDisplay: "Customer Display", inventory: "Inventory",
+  cashierDisplay: "Cashier Display", barDisplay: "Bar Display", kitchenDisplay: "Kitchen Display",
+  chooseDevice: "Choose display device", switchDevice: "Switch device", logOut: "Log out",
+  backToCashier: "Back to Cashier", mainDevice: "Main device — full admin access",
+  barDeviceDesc: "Drinks queue for the barista", kitchenDeviceDesc: "Pastry & food queue",
+  customerDeviceDesc: "Customer-facing order screen",
   by: "by", connected: "Connected", offline: "Offline", toggleConnection: "Toggle connection (demo)",
   admin: "Admin", settingsReports: "POS Settings / Reports", reports: "Reports", language: "العربية",
   storageError: "Changes cannot be saved in this browser. Check available storage.",
@@ -65,6 +70,11 @@ const en = {
 export type TKey = keyof typeof en;
 const ar: Record<TKey, string> = {
   cashier: "الكاشير", activeOrders: "الطلبات النشطة", customerDisplay: "شاشة العميل", inventory: "المخزون",
+  cashierDisplay: "شاشة الكاشير", barDisplay: "شاشة البار", kitchenDisplay: "شاشة المطبخ",
+  chooseDevice: "اختر جهاز العرض", switchDevice: "تبديل الجهاز", logOut: "تسجيل الخروج",
+  backToCashier: "العودة إلى الكاشير", mainDevice: "الجهاز الرئيسي — صلاحيات الإدارة الكاملة",
+  barDeviceDesc: "قائمة المشروبات للباريستا", kitchenDeviceDesc: "قائمة المعجنات والطعام",
+  customerDeviceDesc: "شاشة الطلب للعميل",
   by: "من", connected: "متصل", offline: "غير متصل", toggleConnection: "تبديل الاتصال (تجريبي)",
   admin: "الإدارة", settingsReports: "إعدادات نقطة البيع / التقارير", reports: "التقارير", language: "English",
   storageError: "لا يمكن حفظ التغييرات في هذا المتصفح. تحقق من مساحة التخزين.",

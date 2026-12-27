@@ -104,7 +104,8 @@ export function shiftToCloud(shift: Shift): Record<string, unknown> {
 
 export function settingsToCloud(state: Pick<State, "settings" | "store">): Record<string, unknown> {
   return {
-    vat_rate: getVatRate(state.settings),
+    // pos_settings.vat_rate is stored as a percent (15 = 15%).
+    vat_rate: Math.round(getVatRate(state.settings) * 10000) / 100,
     item_discounts: state.settings.itemDiscounts,
     payment_options: state.settings.paymentOptions,
     special_requests: getSpecialRequests(state.settings),
@@ -262,13 +263,15 @@ export function cloudRowsToSnapshot(input: CloudSnapshotInput): Partial<State> {
     owner: text(details["owner"]), logo: text(details["logo"]), address: text(details["address"]),
     contact: text(details["contact"]), instagram: text(details["instagram"]),
   };
-  const currency = isCurrency(input.business.currency) ? input.business.currency : defaults.settings.currency;
+  const settingsCurrency = (input.settings as { currency?: string } | null)?.currency;
+  const currency = isCurrency(settingsCurrency) ? settingsCurrency : isCurrency(input.business.currency) ? input.business.currency : defaults.settings.currency;
   const paymentOptions = input.settings?.payment_options?.length ? input.settings.payment_options : defaults.settings.paymentOptions;
   const settings: State["settings"] = {
     itemDiscounts: input.settings?.item_discounts ?? defaults.settings.itemDiscounts,
     currency,
     paymentOptions,
-    vatRate: getVatRate(input.settings ? { vatRate: input.settings.vat_rate } : {}),
+    // DB stores vat_rate as a percent; convert back to a fraction.
+    vatRate: getVatRate(input.settings ? { vatRate: input.settings.vat_rate > 1 ? input.settings.vat_rate / 100 : input.settings.vat_rate } : {}),
     specialRequests: Array.isArray(input.settings?.special_requests)
       ? getSpecialRequests({ specialRequests: input.settings.special_requests as unknown as SpecialRequestPreset[] })
       : getSpecialRequests(defaults.settings),

@@ -1,0 +1,305 @@
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { ChefHat, Coffee, LayoutGrid, LogOut, MonitorSmartphone, type LucideIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useCloudPos } from "./CloudPosProvider";
+import { localDataSummary } from "@/lib/cloud-pos-data";
+import {
+  allowedDevices,
+  deviceAllowsPath,
+  devicePath,
+  readSavedDevice,
+  saveDevice,
+  type DeviceKind,
+} from "@/lib/device";
+import { useT, type TKey } from "@/lib/i18n";
+import { readLocalPosSnapshot } from "@/lib/pos-store";
+
+const deviceMeta: Record<DeviceKind, { label: TKey; desc: TKey; icon: LucideIcon }> = {
+  cashier: { label: "cashierDisplay", desc: "mainDevice", icon: LayoutGrid },
+  bar: { label: "barDisplay", desc: "barDeviceDesc", icon: Coffee },
+  kitchen: { label: "kitchenDisplay", desc: "kitchenDeviceDesc", icon: ChefHat },
+  customer: { label: "customerDisplay", desc: "customerDeviceDesc", icon: MonitorSmartphone },
+};
+
+function Centered({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
+      <div className="w-full max-w-2xl">{children}</div>
+    </div>
+  );
+}
+
+function Loading({ message }: { message: string }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background">
+      <p className="text-sm text-muted-foreground">{message}</p>
+    </div>
+  );
+}
+
+/** First-run setup: the signed-in account has no business yet. */
+function BusinessSetup() {
+  const { createBusiness, notice, refreshBusinesses, signOut, user } = useCloudPos();
+  const local = useMemo(() => readLocalPosSnapshot(), []);
+  const summary = useMemo(() => localDataSummary(local), [local]);
+  const hasLocal = summary.products > 0 || summary.orders > 0;
+  const [name, setName] = useState(() =>
+    local?.store?.name && local.store.name !== "Your Store" ? local.store.name : "",
+  );
+  const [importLocal, setImportLocal] = useState(hasLocal);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await createBusiness(name, importLocal && hasLocal);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not create the business.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Centered>
+      <div className="rounded-3xl bg-card p-6 shadow-card sm:p-8">
+        <div className="mb-6 flex items-center gap-3">
+          <div className="grid size-11 place-items-center rounded-xl bg-primary font-display text-lg font-bold text-primary-foreground">A</div>
+          <div>
+            <h1 className="font-display text-xl font-bold">Set up your business</h1>
+            <p className="text-sm text-muted-foreground">
+              Signed in as {user?.email}. Create your shop once — every display device will connect to it.
+            </p>
+          </div>
+        </div>
+
+        {notice.status === "error" && (
+          <div role="alert" className="mb-4 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            {notice.message}{" "}
+            <button type="button" className="font-semibold underline" onClick={() => void refreshBusinesses().catch(() => {})}>
+              Retry
+            </button>
+          </div>
+        )}
+
+        <form onSubmit={onSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor="business-name">Business / shop name</Label>
+            <Input
+              id="business-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Reminder Coffee Shop"
+              required
+            />
+          </div>
+          {hasLocal && (
+            <label className="flex items-start gap-3 rounded-xl bg-muted px-4 py-3 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4"
+                checked={importLocal}
+                onChange={(e) => setImportLocal(e.target.checked)}
+              />
+              <span>
+                Import this browser's current POS data
+                <span className="block text-muted-foreground">
+                  {summary.products} products, {summary.orders} orders, {summary.shifts} shifts found on this device.
+                  Leave unchecked to start with an empty catalog.
+                </span>
+              </span>
+            </label>
+          )}
+          {error && <p role="alert" className="text-sm font-medium text-destructive">{error}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy || !name.trim()}>
+              {busy ? "Creating…" : "Create business"}
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => void signOut()}>
+              <LogOut /> Log out
+            </Button>
+          </div>
+        </form>
+      </div>
+    </Centered>
+  );
+}
+
+/** Shown after login (and via Switch device): pick this screen's role. */
+export function DevicePicker() {
+  const navigate = useNavigate();
+  const { t } = useT();
+  const { user, business, businesses, connect, connecting, signOut } = useCloudPos();
+  const [error, setError] = useState<string | null>(null);
+
+  if (!user || !business) return <Loading message="Loading…" />;
+  const allowed = allowedDevices(business.role);
+  const current = readSavedDevice(user.id, business.id);
+
+  function choose(device: DeviceKind) {
+    if (!user || !business) return;
+    saveDevice(user.id, business.id, device);
+    navigate({ to: devicePath(device) });
+  }
+
+  return (
+    <Centered>
+      <div className="rounded-3xl bg-card p-6 shadow-card sm:p-8">
+        <h1 className="font-display text-2xl font-bold">{t("chooseDevice")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {business.name} · {business.role} · {user.email}
+        </p>
+
+        {businesses.length > 1 && (
+          <div className="mt-4 space-y-1.5">
+            <Label htmlFor="business-switch">Business</Label>
+            <select
+              id="business-switch"
+              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              value={business.id}
+              disabled={connecting}
+              onChange={async (e) => {
+                setError(null);
+                try { await connect(e.target.value); }
+                catch (err) { setError(err instanceof Error ? err.message : "Could not switch business."); }
+              }}
+            >
+              {businesses.map((b) => (
+                <option key={b.id} value={b.id}>{b.name} ({b.role})</option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+          {allowed.map((device) => {
+            const meta = deviceMeta[device];
+            const Icon = meta.icon;
+            return (
+              <button
+                key={device}
+                type="button"
+                onClick={() => choose(device)}
+                className={`rounded-2xl border p-5 text-start transition hover:border-primary hover:bg-accent ${
+                  current === device ? "border-primary bg-accent" : ""
+                }`}
+              >
+                <Icon className="size-8 text-primary" />
+                <span className="mt-3 block font-display text-lg font-bold">{t(meta.label)}</span>
+                <span className="mt-1 block text-sm text-muted-foreground">{t(meta.desc)}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {error && <p role="alert" className="mt-4 text-sm font-medium text-destructive">{error}</p>}
+        <div className="mt-6">
+          <Button variant="ghost" onClick={async () => { await signOut(); navigate({ to: "/login" }); }}>
+            <LogOut /> {t("logOut")}
+          </Button>
+        </div>
+      </div>
+    </Centered>
+  );
+}
+
+function SyncBanner() {
+  const { notice, retrySync } = useCloudPos();
+  if (notice.status !== "error" && notice.status !== "offline") return null;
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-2 bg-warning px-4 py-2 text-sm text-foreground">
+      <span className="min-w-0 flex-1">
+        {notice.message || "Cloud sync problem."}
+        {notice.pending > 0 ? ` (${notice.pending} change${notice.pending === 1 ? "" : "s"} queued on this device)` : ""}
+      </span>
+      <Button size="sm" variant="secondary" onClick={() => void retrySync().catch(() => {})}>
+        Retry sync
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * Gate between login and the POS screens:
+ * login -> business setup (first time) -> choose display device -> device page.
+ * The chosen device is remembered per user+business on this browser.
+ */
+export function DeviceGate({ pathname, children }: { pathname: string; children: ReactNode }) {
+  const navigate = useNavigate();
+  const { authReady, user, business, businesses, connecting, connect, notice } = useCloudPos();
+  const [device, setDevice] = useState<DeviceKind | null>(null);
+  const [deviceFor, setDeviceFor] = useState<string>("");
+
+  const identity = user && business ? `${user.id}:${business.id}` : "";
+  useEffect(() => {
+    if (identity && identity !== deviceFor) {
+      setDeviceFor(identity);
+      setDevice(user && business ? readSavedDevice(user.id, business.id) : null);
+    }
+    if (!identity && deviceFor) {
+      setDeviceFor("");
+      setDevice(null);
+    }
+  }, [identity, deviceFor, user, business]);
+
+  // Re-read after visiting the picker so a fresh choice takes effect.
+  useEffect(() => {
+    if (pathname !== "/device" && user && business) {
+      const saved = readSavedDevice(user.id, business.id);
+      if (saved !== device) setDevice(saved);
+    }
+  }, [pathname, user, business, device]);
+
+  const allowed = business ? allowedDevices(business.role) : [];
+  const validDevice = device && allowed.includes(device) ? device : null;
+  const blocked = Boolean(
+    validDevice && pathname !== "/device" && !deviceAllowsPath(validDevice, pathname),
+  );
+
+  useEffect(() => {
+    if (blocked && validDevice) navigate({ to: devicePath(validDevice), replace: true });
+  }, [blocked, validDevice, navigate]);
+
+  if (pathname === "/login") return <>{children}</>;
+  if (!authReady || !user) return <Loading message="Loading…" />;
+  if (connecting && !business) return <Loading message="Connecting to your business…" />;
+
+  if (!business) {
+    if (businesses.length > 0) {
+      // Businesses exist but connecting failed; let the user retry one.
+      return (
+        <Centered>
+          <div className="rounded-3xl bg-card p-6 shadow-card sm:p-8">
+            <h1 className="font-display text-xl font-bold">Open your business</h1>
+            {notice.message && <p role="alert" className="mt-2 text-sm text-destructive">{notice.message}</p>}
+            <div className="mt-4 grid gap-2">
+              {businesses.map((b) => (
+                <Button key={b.id} variant="secondary" disabled={connecting} onClick={() => void connect(b.id).catch(() => {})}>
+                  {b.name} ({b.role})
+                </Button>
+              ))}
+            </div>
+          </div>
+        </Centered>
+      );
+    }
+    return <BusinessSetup />;
+  }
+
+  if (pathname === "/device") return <>{children}</>;
+  if (!validDevice) return <DevicePicker />;
+  if (blocked) return <Loading message="Loading…" />;
+
+  return (
+    <>
+      <SyncBanner />
+      {children}
+    </>
+  );
+}
