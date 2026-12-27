@@ -170,8 +170,8 @@ begin
   update public.products
   set active = false
   where business_id = _business_id
-    and id in (select value::uuid
-               from jsonb_array_elements_text(coalesce(_patch -> 'deleted_product_ids', '[]'::jsonb)));
+    and id in (select elem::uuid
+               from jsonb_array_elements_text(coalesce(_patch -> 'deleted_product_ids', '[]'::jsonb)) as elem);
 
   -- Settings (owner/admin). Unknown keys are ignored.
   if _patch ? 'settings' then
