@@ -59,10 +59,10 @@ function Cashier() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-background lg:h-screen">
+    <div className="flex h-dvh flex-col overflow-hidden bg-background">
       <TopNav />
-      <main className="flex flex-1 flex-col lg:flex-row lg:overflow-hidden">
-        <section className="flex-1 p-4 lg:basis-[70%] lg:overflow-y-auto">
+      <main className="flex min-h-0 flex-1 flex-col overflow-hidden lg:flex-row">
+        <section className="min-h-0 flex-1 overflow-y-auto p-4 lg:basis-[70%]">
           <div className="relative">
             <Search className="absolute start-3.5 top-1/2 size-5 -translate-y-1/2 text-muted-foreground" />
             <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={onSearchKey} placeholder={tr("searchProduct")}
@@ -95,50 +95,60 @@ function Cashier() {
           </div>
         </section>
 
-        <aside className="flex flex-col border-t bg-card lg:basis-[30%] lg:border-s lg:border-t-0">
-          <div className="flex items-center justify-between border-b px-4 py-3">
+        {/* Current order panel: fixed header/order-type/pager on top, the
+            item list is the only scroll region, totals/actions pinned at
+            the bottom — so chosen items are always visible on short
+            tablet-landscape and phone-portrait viewports. On phones the
+            panel takes the lower 68dvh and the product grid scrolls above
+            it; overflow-y-auto here is only a fallback for extremely short
+            viewports so the pinned totals stay reachable instead of clipped. */}
+        <aside className="flex h-[68dvh] min-h-0 shrink-0 flex-col overflow-y-auto border-t bg-card lg:h-auto lg:basis-[30%] lg:border-s lg:border-t-0">
+          <div className="flex shrink-0 items-center justify-between border-b px-4 py-2">
             <h2 className="font-display font-semibold">{tr("currentOrder")}</h2>
             <span className="text-sm text-muted-foreground">{tr("items", { n: t.items })}</span>
           </div>
-          <div className="space-y-3 border-b px-4 py-3">
+          <div className="shrink-0 space-y-2 border-b px-4 py-2">
             <fieldset>
-              <legend className="mb-2 text-sm font-semibold">{tr("orderType")} <span className="text-destructive">*</span></legend>
-              <div className="grid grid-cols-3 gap-2">
-                {ORDER_TYPES.map((type) => <Button key={type} variant={orderType === type ? "default" : "outline"} aria-pressed={orderType === type} onClick={() => pos.setOrderType(type)} className="h-auto min-h-10 whitespace-normal px-2">{tr(type)}</Button>)}
+              <legend className="sr-only">{tr("orderType")} *</legend>
+              <div className="flex items-center gap-2">
+                <span aria-hidden="true" className="shrink-0 text-sm font-semibold">{tr("orderType")} <span className="text-destructive">*</span></span>
+                <div className="grid min-w-0 flex-1 grid-cols-3 gap-2">
+                  {ORDER_TYPES.map((type) => <Button key={type} variant={orderType === type ? "default" : "outline"} aria-pressed={orderType === type} onClick={() => pos.setOrderType(type)} className="h-auto min-h-9 whitespace-normal px-1.5">{tr(type)}</Button>)}
+                </div>
               </div>
             </fieldset>
-            <div><label htmlFor="pager-number" className="text-sm font-medium">{tr("pagerNo")} <span className="text-muted-foreground">{tr("optional")}</span></label>
-              <input id="pager-number" dir="auto" inputMode="numeric" value={pagerNumber} onChange={(e) => pos.setPagerNumber(e.target.value)} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring" />
+            <div className="flex items-center gap-2"><label htmlFor="pager-number" className="shrink-0 text-sm font-medium">{tr("pagerNo")} <span className="text-muted-foreground">{tr("optional")}</span></label>
+              <input id="pager-number" dir="auto" inputMode="numeric" value={pagerNumber} onChange={(e) => pos.setPagerNumber(e.target.value)} className="min-w-0 flex-1 rounded-lg border bg-background px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-ring" />
             </div>
           </div>
-          {held.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto border-b px-4 py-2">
-              {held.map((h, i) => (
-                <button key={h.id} onClick={() => pos.recall(h.id)} className="shrink-0 rounded-lg bg-accent px-3 py-1 text-xs font-semibold">{tr("held", { n: held.length - i })} · {h.lines.length}</button>
-              ))}
-            </div>
-          )}
-          {unpaidOrders.length > 0 && (
-            <div className="border-b bg-destructive/10 px-4 py-2">
-              <p className="mb-1.5 text-xs font-bold uppercase tracking-wide text-destructive">{tr("unpaidOrders")} ({unpaidOrders.length})</p>
-              <div className="flex gap-2 overflow-x-auto pb-0.5">
-                {unpaidOrders.map((o) => (
-                  <button key={o.id} type="button" onClick={() => setSettlingOrder(o)}
-                    className="shrink-0 rounded-lg border border-destructive/30 bg-card px-3 py-1.5 text-xs font-semibold text-foreground shadow-card transition hover:border-destructive">
-                    #{o.number} · {peso(o.total, o.currency ?? settings.currency)}
-                  </button>
+          <div className="min-h-24 flex-1 overflow-y-auto px-4">
+            {held.length > 0 && (
+              <div className="-mx-4 flex gap-2 overflow-x-auto border-b px-4 py-1.5">
+                {held.map((h, i) => (
+                  <button key={h.id} onClick={() => pos.recall(h.id)} className="shrink-0 rounded-lg bg-accent px-3 py-1 text-xs font-semibold">{tr("held", { n: held.length - i })} · {h.lines.length}</button>
                 ))}
               </div>
-            </div>
-          )}
-          <div className="max-h-56 flex-1 overflow-y-auto px-4 lg:max-h-none">
+            )}
+            {unpaidOrders.length > 0 && (
+              <div className="-mx-4 border-b bg-destructive/10 px-4 py-1.5">
+                <p className="mb-1 text-xs font-bold uppercase tracking-wide text-destructive">{tr("unpaidOrders")} ({unpaidOrders.length})</p>
+                <div className="flex gap-2 overflow-x-auto pb-0.5">
+                  {unpaidOrders.map((o) => (
+                    <button key={o.id} type="button" onClick={() => setSettlingOrder(o)}
+                      className="shrink-0 rounded-lg border border-destructive/30 bg-card px-3 py-1.5 text-xs font-semibold text-foreground shadow-card transition hover:border-destructive">
+                      #{o.number} · {peso(o.total, o.currency ?? settings.currency)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {!cart.length ? (
-              <div className="flex flex-col items-center py-10 text-muted-foreground"><ShoppingBag className="size-10 opacity-40" /><p className="mt-2 text-sm">{tr("tapToAdd")}</p></div>
+              <div className="flex flex-col items-center py-6 text-muted-foreground"><ShoppingBag className="size-10 opacity-40" /><p className="mt-2 text-sm">{tr("tapToAdd")}</p></div>
             ) : cart.map((line) => {
               const { product: p, qty, addons, note } = line;
               const unitPrice = lineUnitPrice(line);
               return (
-                <div key={p.id} className="flex items-start gap-2 border-b py-3 last:border-0">
+                <div key={p.id} className="flex items-start gap-2 border-b py-2.5 last:border-0">
                   <button type="button" onClick={() => setEditingItemId(p.id)} aria-label={tr("specialRequestFor", { name: p.name })}
                     className="min-w-0 flex-1 rounded-lg px-1.5 py-1 text-start transition hover:bg-muted/70">
                     <div className="truncate font-medium">{p.name}</div>
@@ -165,33 +175,35 @@ function Cashier() {
               );
             })}
           </div>
-          <div className="space-y-2 border-t bg-secondary/50 p-4 text-sm tabular">
+          <div className="sticky bottom-0 z-10 shrink-0 space-y-1.5 border-t bg-secondary px-4 py-3 text-sm tabular">
             <div className="flex gap-2">
               {settings.itemDiscounts && <Toggle on={discountOn} onClick={pos.toggleDiscount}>{tr("seniorDiscount")}</Toggle>}
               <Toggle on={taxOn} onClick={pos.toggleTax}>{tr("vatRateLabel", { rate: vatPercent(vatRate) })}</Toggle>
             </div>
-            <Row label={tr("subtotal")} value={peso(t.subtotal)} />
-            {discountOn && <Row label={tr("discount")} value={`−${peso(t.discount)}`} />}
-            {taxOn && <Row label={tr("vat")} value={peso(t.tax)} />}
-            <div className="flex items-end justify-between pt-1">
+            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
+              <Row label={tr("subtotal")} value={peso(t.subtotal)} />
+              {discountOn && <Row label={tr("discount")} value={`−${peso(t.discount)}`} />}
+              {taxOn && <Row label={tr("vat")} value={peso(t.tax)} />}
+            </div>
+            <div className="flex items-end justify-between">
               <span className="font-semibold">{tr("total")}</span>
-              <span className="font-display text-3xl font-bold">{peso(t.total)}</span>
+              <span className="font-display text-2xl font-bold leading-none">{peso(t.total)}</span>
             </div>
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button disabled={!cart.length} onClick={pos.hold} className="flex items-center justify-center gap-1.5 rounded-xl border bg-card py-2.5 font-semibold disabled:opacity-40"><PauseCircle className="size-4" />{tr("hold")}</button>
-              <button disabled={!cart.length} onClick={pos.clear} className="flex items-center justify-center gap-1.5 rounded-xl border bg-card py-2.5 font-semibold text-destructive disabled:opacity-40"><XCircle className="size-4" />{tr("cancel")}</button>
+            {kitchenBanner && <p role="status" className="rounded-lg bg-warning/20 px-3 py-1.5 text-xs font-semibold text-foreground">{kitchenBanner}</p>}
+            {cart.length > 0 && !orderType && <p className="text-[11px] leading-tight text-destructive">{tr("selectOrderType")}</p>}
+            <div className="grid grid-cols-3 gap-2">
+              <button disabled={!cart.length} onClick={pos.hold} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border bg-card px-1 py-2 font-semibold disabled:opacity-40"><PauseCircle className="size-4 shrink-0" />{tr("hold")}</button>
+              <button disabled={!cart.length} onClick={pos.clear} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border bg-card px-1 py-2 font-semibold text-destructive disabled:opacity-40"><XCircle className="size-4 shrink-0" />{tr("cancel")}</button>
+              <Button type="button" variant="outline" disabled={!cart.length || !orderType}
+                onClick={() => { const order = pos.sendToKitchen(); setKitchenBanner(tr("sentUnpaid", { n: order.number })); }}
+                className="h-auto min-h-11 gap-1 whitespace-normal rounded-xl border-2 border-warning bg-warning/15 px-1 py-2 text-xs font-bold leading-tight text-foreground transition hover:bg-warning/25 disabled:opacity-40">
+                <ChefHat className="size-4 shrink-0" />{tr("sendToKitchen")}
+              </Button>
             </div>
-            {kitchenBanner && <p role="status" className="rounded-lg bg-warning/20 px-3 py-2 text-xs font-semibold text-foreground">{kitchenBanner}</p>}
-             {cart.length > 0 && !orderType && <p className="text-xs text-destructive">{tr("selectOrderType")}</p>}
-             <Button type="button" variant="outline" disabled={!cart.length || !orderType}
-               onClick={() => { const order = pos.sendToKitchen(); setKitchenBanner(tr("sentUnpaid", { n: order.number })); }}
-               className="h-auto w-full gap-2 rounded-xl border-2 border-warning bg-warning/15 py-2.5 text-sm font-bold text-foreground transition hover:bg-warning/25 disabled:opacity-40">
-               <ChefHat className="size-4" />{tr("sendToKitchen")}
-             </Button>
-             <Button disabled={!cart.length || !orderType} onClick={() => setCharging(true)}
-               className="h-auto w-full rounded-xl bg-success py-4 text-lg font-bold text-success-foreground shadow-charge transition enabled:hover:brightness-105 enabled:active:scale-[.99] disabled:opacity-40">
+            <Button disabled={!cart.length || !orderType} onClick={() => setCharging(true)}
+              className="h-auto w-full rounded-xl bg-success py-3 text-lg font-bold text-success-foreground shadow-charge transition enabled:hover:brightness-105 enabled:active:scale-[.99] disabled:opacity-40">
               {tr("charge")} {cart.length > 0 && peso(t.total)}
-             </Button>
+            </Button>
           </div>
         </aside>
       </main>
@@ -203,7 +215,7 @@ function Cashier() {
 }
 
 function Row({ label, value }: { label: string; value: string }) {
-  return <div className="flex justify-between text-muted-foreground"><span>{label}</span><span>{value}</span></div>;
+  return <div className="flex items-baseline gap-1.5"><span className="text-muted-foreground">{label}</span><span className="font-medium">{value}</span></div>;
 }
 function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return <button onClick={onClick} className={`flex-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition ${on ? "border-primary bg-accent text-accent-foreground" : "bg-card text-muted-foreground"}`}>{children}</button>;
