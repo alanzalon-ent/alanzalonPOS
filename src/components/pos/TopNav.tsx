@@ -1,25 +1,19 @@
-import { Link, useNavigate } from "@tanstack/react-router";
-import { LayoutGrid, ChefHat, Coffee, MonitorSmartphone, Boxes, LockKeyhole, Settings, Languages, Wallet, LogOut, History, type LucideIcon } from "lucide-react";
-import { useT, type TKey } from "@/lib/i18n";
+import { useNavigate } from "@tanstack/react-router";
+import { MonitorSmartphone, Boxes, LockKeyhole, Settings, Languages, Wallet, LogOut, History, MoreVertical } from "lucide-react";
+import { useT } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AdminPanel } from "./AdminPanel";
 import { ReportsPanel } from "./ReportsPanel";
 import { ShiftModal } from "./ShiftModal";
 import { HistoryPanel } from "./HistoryPanel";
 import { pos, usePos } from "@/lib/pos-store";
 import { useCloudPos } from "./CloudPosProvider";
-import { stationOrders } from "@/lib/device";
 
-// Cashier Display is the main device: full tabs + admin access live here.
-const tabs = [
-  { to: "/", label: "cashier", icon: LayoutGrid },
-  { to: "/bar", label: "barDisplay", icon: Coffee },
-  { to: "/kitchen", label: "kitchenDisplay", icon: ChefHat },
-  { to: "/display", label: "customerDisplay", icon: MonitorSmartphone },
-  { to: "/inventory", label: "inventory", icon: Boxes },
-] as const satisfies readonly { to: string; label: TKey; icon: LucideIcon }[];
-
+// Cashier Display is the main device. No display tabs in the header:
+// switching displays goes through ⋯ → Switch device (role-gated picker),
+// and Inventory lives in the ⋯ menu too, so the main screen stays clean.
 export function TopNav() {
   const navigate = useNavigate();
   const { user, signOut } = useCloudPos();
@@ -33,17 +27,10 @@ export function TopNav() {
   useEffect(() => { pos.hydrate(); }, []);
   useEffect(() => { setLogoFailed(false); }, [store.logo]);
   const connected = usePos((s) => s.connected);
-  const orders = usePos((s) => s.orders);
-  const products = usePos((s) => s.products);
-  const pendingFor = (to: string) =>
-    to === "/bar" || to === "/kitchen"
-      ? stationOrders(orders, products, to === "/bar" ? "bar" : "kitchen")
-          .filter((e) => e.order.status !== "Done").length
-      : 0;
   return (
     <header className="sticky top-0 z-30 bg-shell text-shell-foreground">
       <div className="flex flex-wrap items-center gap-3 px-4 py-2.5">
-        <div className="flex min-w-0 basis-full items-center gap-2.5 sm:flex-1 sm:basis-auto">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           {store.logo && !logoFailed ? <img src={store.logo} alt={`${store.name} logo`} className="size-10 shrink-0 rounded-lg bg-card object-contain" onError={() => setLogoFailed(true)} /> : <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary font-display text-sm font-bold text-primary-foreground">{store.name.charAt(0).toUpperCase()}</div>}
           <div className="min-w-0 leading-tight">
             <div className="truncate font-display text-sm font-semibold sm:text-base">{store.name}</div>
@@ -54,38 +41,39 @@ export function TopNav() {
             </Button>
           </div>
         </div>
-        <div className="flex flex-wrap shrink-0 gap-2">
-          <Button variant="secondary" onClick={() => setPanel("shift")} className="gap-1.5 px-2.5 sm:px-3" aria-label={activeShift ? t("shiftOpen") : t("openShift")}>
-            <Wallet />
-            {activeShift && <span className="size-2 rounded-full bg-success" />}
-            <span className="hidden sm:inline">{activeShift ? t("shiftOpen") : t("openShift")}</span>
-            <span className="sm:hidden">{t("shift")}</span>
-          </Button>
-          <Button variant="secondary" onClick={() => pos.setLanguage(lang === "ar" ? "en" : "ar")} className="gap-1.5 px-2.5 sm:px-3" aria-label={t("language")} lang={lang === "ar" ? "en" : "ar"}><Languages />{t("language")}</Button>
-          <Button onClick={() => setPanel("admin")} className="gap-1.5 px-2.5 sm:px-3"><LockKeyhole />{t("admin")}</Button>
-          <Button variant="secondary" onClick={() => setPanel("reports")} className="gap-1.5 px-2.5 sm:px-3" aria-label={t("settingsReports")}><Settings /><span className="hidden sm:inline">{t("settingsReports")}</span><span className="sm:hidden">{t("reports")}</span></Button>
-          <Button variant="secondary" onClick={() => setPanel("history")} className="gap-1.5 px-2.5 sm:px-3" aria-label={t("history")} title={t("history")}>
-            <History /><span className="hidden sm:inline">{t("history")}</span>
-          </Button>
-          <Button variant="secondary" onClick={() => navigate({ to: "/device" })} className="gap-1.5 px-2.5 sm:px-3" aria-label={t("switchDevice")}>
-            <MonitorSmartphone /><span className="hidden sm:inline">{t("switchDevice")}</span>
-          </Button>
-          {user && (
-            <Button variant="secondary" onClick={async () => { await signOut(); navigate({ to: "/login" }); }} className="gap-1.5 px-2.5 sm:px-3" aria-label={t("logOut")} title={user.email ?? undefined}>
-              <LogOut /><span className="hidden sm:inline">{t("logOut")}</span>
+        {/* Action row (Shift / language / Admin / Reports / History / Switch
+            device / Log out) is hidden behind this discreet ⋯ menu so the
+            main screen stays clean; everything is one tap away. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="relative shrink-0 text-shell-muted hover:bg-shell-2 hover:text-shell-foreground" aria-label={t("moreActions")} title={t("moreActions")}>
+              <MoreVertical />
+              {activeShift && <span className="absolute end-1 top-1 size-2 rounded-full bg-success" />}
             </Button>
-          )}
-        </div>
-        <nav className="order-last flex w-full gap-1 overflow-x-auto">
-          {tabs.map(({ to, label, icon: Icon }) => (
-            <Link key={to} to={to} activeOptions={{ exact: true }}
-              className="flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-shell-muted transition hover:bg-shell-2 hover:text-shell-foreground"
-              activeProps={{ className: "!bg-primary !text-primary-foreground" }}>
-              <Icon className="size-4" />{t(label)}
-              {pendingFor(to) > 0 && <span className="rounded-full bg-destructive px-1.5 text-xs text-destructive-foreground">{pendingFor(to)}</span>}
-            </Link>
-          ))}
-        </nav>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuItem onSelect={() => setPanel("shift")}>
+              <Wallet />{activeShift ? t("shiftOpen") : t("openShift")}
+              {activeShift && <span className="ms-auto size-2 rounded-full bg-success" />}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => pos.setLanguage(lang === "ar" ? "en" : "ar")} lang={lang === "ar" ? "en" : "ar"}>
+              <Languages />{t("language")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setPanel("admin")}><LockKeyhole />{t("admin")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setPanel("reports")}><Settings />{t("settingsReports")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setPanel("history")}><History />{t("history")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => navigate({ to: "/inventory" })}><Boxes />{t("inventory")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => navigate({ to: "/device" })}><MonitorSmartphone />{t("switchDevice")}</DropdownMenuItem>
+            {user && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={async () => { await signOut(); navigate({ to: "/login" }); }} title={user.email ?? undefined}>
+                  <LogOut />{t("logOut")}
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       {storageError && <p role="alert" className="bg-destructive px-4 py-2 text-xs text-destructive-foreground">{t("storageError")}</p>}
       {panel === "admin" && <AdminPanel onClose={() => setPanel(null)} />}
