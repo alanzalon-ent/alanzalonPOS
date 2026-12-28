@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { getSpecialRequests, getVatRate, peso, pos, usePos, validAdminPin, vatPercent, type Product, type Category, type Currency, type SpecialRequestPreset } from "@/lib/pos-store";
+import { getPosState, getSpecialRequests, getVatRate, peso, pos, usePos, validAdminPin, vatPercent, type Product, type Category, type Currency, type SpecialRequestPreset } from "@/lib/pos-store";
+import { applyReminderClient, reminderMenu } from "@/lib/reminder-client";
 
 const sections = [
   { name: "Store Details", icon: Building2 },
@@ -75,6 +76,7 @@ function ProductManager() {
   const [query, setQuery] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [confirmLoad, setConfirmLoad] = useState(false);
   const blank = (): Product => ({ id: crypto.randomUUID(), name: "", category: "Coffee", price: 0, stock: 0, barcode: "", emoji: "🛍️" });
   const categories: Category[] = ["Coffee", "Non-Coffee", "Pastries", "Meals", "Retail"];
   const units = products.reduce((sum, p) => sum + p.stock, 0);
@@ -101,6 +103,13 @@ function ProductManager() {
       <div className="flex flex-wrap items-center gap-3"><Input aria-label={t("searchInventory")} placeholder={t("searchInventory")} value={query} onChange={(e) => setQuery(e.target.value)} className="min-w-0 flex-1" /><Button onClick={() => { setDraft(blank()); setMessage(""); }}><Plus />{t("addProduct")}</Button></div>
       <div className="overflow-x-auto"><table className="w-full text-start text-sm"><thead className="border-b text-muted-foreground"><tr><th className="py-3 pe-3">{t("product")}</th><th className="p-3">{t("price")}</th><th className="p-3">{t("stock")}</th><th className="p-3">{t("actions")}</th></tr></thead><tbody className="divide-y">{products.filter((p) => `${p.name} ${p.barcode}`.toLowerCase().includes(query.toLowerCase())).map((p) => <tr key={p.id}><td className="py-3 pe-3"><p className="font-medium">{p.emoji} {p.name}</p><p className="text-xs text-muted-foreground">{tv(p.category)} · {p.barcode || t("noBarcode")}</p></td><td className="p-3 tabular">{peso(p.price)}</td><td className={`p-3 font-semibold tabular ${p.stock < 10 ? "text-destructive" : "text-success"}`}>{p.stock}</td><td className="p-3"><div className="flex gap-1"><Button variant="ghost" size="icon" aria-label={t("edit", { name: p.name })} title={t("editProduct")} onClick={() => { setDraft({ ...p }); setMessage(""); }}><Pencil /></Button><Button variant="ghost" size="icon" className="text-destructive" aria-label={t("removeName", { name: p.name })} title={t("removeProduct")} onClick={() => setDeleting(p.id)}><Trash2 /></Button></div>{deleting === p.id && <div className="mt-2 space-y-2"><p className="text-xs">{t("removeConfirm")}</p><Button variant="destructive" size="sm" onClick={() => { pos.deleteProduct(p.id); setDeleting(null); }}>{t("remove")}</Button><Button variant="ghost" size="sm" onClick={() => setDeleting(null)}>{t("keep")}</Button></div>}</td></tr>)}</tbody></table>{!products.length && <p className="py-8 text-center text-muted-foreground">{t("noProductsYet")}</p>}</div>
     </>}
+    <div className="space-y-3 border-t pt-4">
+      <p className="text-sm text-muted-foreground">{t("loadReminderHint")}</p>
+      {confirmLoad ? <div className="flex flex-wrap items-center gap-2"><span className="text-sm font-medium">{t("loadReminderConfirm")}</span>
+        <Button size="sm" onClick={() => { pos.applyClientSeed(applyReminderClient(getPosState())); setConfirmLoad(false); setMessage(t("reminderMenuLoaded", { n: reminderMenu.length })); }}>{t("loadReminderMenu")}</Button>
+        <Button size="sm" variant="ghost" onClick={() => setConfirmLoad(false)}>{t("cancel")}</Button></div>
+      : <Button variant="outline" onClick={() => { setConfirmLoad(true); setMessage(""); }}><Boxes />{t("loadReminderMenu")}</Button>}
+    </div>
     {message && <p role="status" className="text-sm text-muted-foreground">{message}</p>}
   </div>;
 }

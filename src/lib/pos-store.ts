@@ -260,6 +260,9 @@ export const pos = {
   removePerson(kind: "staff" | "customers", id: string) { set({ [kind]: state[kind].filter((p) => p.id !== id) }); },
   closeDay(date: Date) { const key = dayKey(date); if (!state.closedDays.includes(key)) set({ closedDays: [...state.closedDays, key] }); },
   setProducts: (products: Product[]) => set({ products }),
+  // Apply a prepared client seed (products + store + settings) in one state
+  // change so cloud sync commits it as a single patch.
+  applyClientSeed: (seed: Partial<Pick<State, "products" | "store" | "settings">>) => set(seed),
   setConnected: (connected: boolean) => set({ connected }),
   add(product: Product) {
     const line = state.cart.find((l) => l.product.id === product.id);
