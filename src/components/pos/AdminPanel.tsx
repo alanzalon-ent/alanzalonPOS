@@ -7,9 +7,10 @@ import { useCloudPos } from "./CloudPosProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { CATEGORIES, getPosState, getSpecialRequests, getStations, getVatRate, peso, pos, usePos, validAdminPin, vatPercent, type Product, type Category, type Currency, type SpecialRequestPreset, type StationConfig } from "@/lib/pos-store";
+import { CATEGORIES, getPosState, getSpecialRequests, getStations, getVatRate, peso, pos, stationEffectiveProductIds, toggleStationProductSelection, usePos, validAdminPin, vatPercent, type Product, type Category, type Currency, type SpecialRequestPreset, type StationConfig } from "@/lib/pos-store";
 import { applyReminderClient, reminderMenu } from "@/lib/reminder-client";
 
 const sections = [
@@ -235,123 +236,147 @@ function StationManager() {
   const settings = usePos((s) => s.settings);
   const products = usePos((s) => s.products);
   const stations = getStations(settings);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [newName, setNewName] = useState("");
+  // null = station list only; the form appears after Add Station / Edit.
+  const [form, setForm] = useState<{ id: string | null; name: string; selectedIds: string[] } | null>(null);
   const [query, setQuery] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
-  const selected = stations.find((s) => s.id === selectedId) ?? stations[0];
+  const [message, setMessage] = useState("");
 
-  function addStation(e: FormEvent) {
+  function openAdd() {
+    setForm({ id: null, name: "", selectedIds: [] });
+    setQuery(""); setDeleting(null); setMessage("");
+  }
+  function openEdit(station: StationConfig) {
+    // Toggles reflect the station's current effective products, so a
+    // category-based default (Bar/Kitchen) shows its products On.
+    setForm({ id: station.id, name: station.name, selectedIds: stationEffectiveProductIds(station, products) });
+    setQuery(""); setDeleting(null); setMessage("");
+  }
+  function save(e: FormEvent) {
     e.preventDefault();
-    const station = pos.addStation(newName);
-    if (station) { setSelectedId(station.id); setNewName(""); }
-  }
-  function toggleCategory(station: StationConfig, category: Category, on: boolean) {
-    pos.updateStation(station.id, {
-      categories: on ? [...station.categories, category] : station.categories.filter((c) => c !== category),
-    });
-  }
-  function setOverride(station: StationConfig, productId: string, mode: "default" | "include" | "exclude") {
-    pos.updateStation(station.id, {
-      productIds: mode === "include"
-        ? [...station.productIds.filter((id) => id !== productId), productId]
-        : station.productIds.filter((id) => id !== productId),
-      excludedProductIds: mode === "exclude"
-        ? [...station.excludedProductIds.filter((id) => id !== productId), productId]
-        : station.excludedProductIds.filter((id) => id !== productId),
-    });
+    if (!form || !form.name.trim()) return;
+    const station = pos.saveStation(form.name, form.selectedIds, form.id ?? undefined);
+    if (station) { setForm(null); setMessage(t("stationSaved")); }
   }
 
-  return <div className="space-y-5">
-    <p className="text-sm text-muted-foreground">{t("stationsHint")}</p>
-    <form className="flex flex-wrap items-end gap-3" onSubmit={addStation}>
-      <label className="min-w-0 flex-1 space-y-2 text-sm font-medium">{t("stationName")}
-        <Input dir="auto" value={newName} maxLength={60} onChange={(e) => setNewName(e.target.value)} placeholder="e.g. Grill" />
-      </label>
-      <Button type="submit" disabled={!newName.trim()}><Plus />{t("addStation")}</Button>
-    </form>
-    {!stations.length && <p className="py-6 text-center text-sm text-muted-foreground">{t("noStations")}</p>}
-    {stations.length > 0 && (
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label={t("Stations")}>
-        {stations.map((station) => (
-          <Button key={station.id} type="button" role="tab" aria-selected={selected?.id === station.id}
-            variant={selected?.id === station.id ? "default" : "outline"}
-            onClick={() => { setSelectedId(station.id); setDeleting(null); }}>
-            <ChefHat />{station.name}
-          </Button>
-        ))}
+  if (!form) {
+    return <div className="space-y-5">
+      <p className="text-sm text-muted-foreground">{t("stationsHint")}</p>
+      <Button type="button" onClick={openAdd}><Plus />{t("addStation")}</Button>
+      {!stations.length && <p className="py-6 text-center text-sm text-muted-foreground">{t("noStations")}</p>}
+      {stations.length > 0 && (
+        <ul className="divide-y border-y">
+          {stations.map((station) => {
+            const onCount = stationEffectiveProductIds(station, products).length;
+            return (
+              <li key={station.id} className="flex flex-wrap items-center gap-3 py-3">
+                <ChefHat className="size-5 shrink-0 text-muted-foreground" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{station.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {onCount ? t("stationProductsOn", { n: onCount }) : t("stationNoCategories")}
+                  </p>
+                </div>
+                {deleting === station.id ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm">{t("deleteStationConfirm")}</span>
+                    <Button variant="destructive" size="sm" onClick={() => { pos.deleteStation(station.id); setDeleting(null); }}>{t("deleteStation")}</Button>
+                    <Button variant="ghost" size="sm" onClick={() => setDeleting(null)}>{t("keep")}</Button>
+                  </div>
+                ) : (
+                  <div className="flex gap-1">
+                    <Button type="button" variant="outline" size="sm" onClick={() => openEdit(station)}>
+                      <Pencil />{t("editStation")}
+                    </Button>
+                    <Button type="button" variant="ghost" size="icon" className="text-destructive"
+                      aria-label={t("deleteStation")} title={t("deleteStation")}
+                      onClick={() => setDeleting(station.id)}>
+                      <Trash2 />
+                    </Button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {message && <p role="status" className="text-sm text-success">{message}</p>}
+    </div>;
+  }
+
+  const visible = products.filter((p) => `${p.name} ${p.category}`.toLowerCase().includes(query.toLowerCase()));
+  const visibleIds = visible.map((p) => p.id);
+  const selected = new Set(form.selectedIds);
+  const allVisibleOn = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
+  const someVisibleOn = visibleIds.some((id) => selected.has(id));
+
+  return <form className="space-y-5" onSubmit={save}>
+    <Button variant="ghost" type="button" onClick={() => setForm(null)}>
+      <ArrowLeft className="rtl:rotate-180" />{t("backToStations")}
+    </Button>
+    <label className="block max-w-lg space-y-2 text-sm font-medium">{t("stationName")}
+      <Input dir="auto" required autoFocus value={form.name} maxLength={60}
+        placeholder={t("stationNamePlaceholder")}
+        onChange={(e) => setForm({ ...form, name: e.target.value })} />
+    </label>
+    <div className="space-y-3">
+      <div>
+        <h3 className="text-sm font-semibold">{t("stationProducts")}</h3>
+        <p className="mt-0.5 text-xs text-muted-foreground">{t("stationProductsHint")}</p>
       </div>
-    )}
-    {selected && (
-      <div className="space-y-5 border-t pt-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="min-w-0 flex-1 space-y-2 text-sm font-medium">{t("stationName")}
-            <Input dir="auto" value={selected.name} maxLength={60}
-              onChange={(e) => pos.updateStation(selected.id, { name: e.target.value })} />
-          </label>
-          {deleting === selected.id ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm">{t("deleteStationConfirm")}</span>
-              <Button variant="destructive" size="sm" onClick={() => { pos.deleteStation(selected.id); setDeleting(null); setSelectedId(null); }}>{t("deleteStation")}</Button>
-              <Button variant="ghost" size="sm" onClick={() => setDeleting(null)}>{t("keep")}</Button>
-            </div>
-          ) : (
-            <Button type="button" variant="ghost" className="text-destructive" onClick={() => setDeleting(selected.id)}>
-              <Trash2 />{t("deleteStation")}
-            </Button>
-          )}
-        </div>
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold">{t("stationCategories")}</h3>
-          <div className="flex flex-wrap gap-2">
-            {CATEGORIES.map((category) => {
-              const on = selected.categories.includes(category);
-              return (
-                <Button key={category} type="button" size="sm" variant={on ? "default" : "outline"}
-                  aria-pressed={on} onClick={() => toggleCategory(selected, category, !on)}>
-                  {tv(category)}
-                </Button>
-              );
-            })}
-          </div>
-        </div>
-        <div className="space-y-3">
-          <div>
-            <h3 className="text-sm font-semibold">{t("stationProducts")}</h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">{t("stationProductsHint")}</p>
-          </div>
-          <Input aria-label={t("searchProducts")} placeholder={t("searchProducts")} value={query}
-            onChange={(e) => setQuery(e.target.value)} />
-          <ul className="divide-y">
-            {products
-              .filter((p) => `${p.name} ${p.category}`.toLowerCase().includes(query.toLowerCase()))
-              .map((product) => {
-                const mode = selected.productIds.includes(product.id)
-                  ? "include"
-                  : selected.excludedProductIds.includes(product.id) ? "exclude" : "default";
+      <Input aria-label={t("searchProducts")} placeholder={t("searchProducts")} value={query}
+        onChange={(e) => setQuery(e.target.value)} className="max-w-lg" />
+      <label className="flex items-center gap-3 border-y py-3 text-sm font-medium">
+        <Checkbox
+          checked={allVisibleOn ? true : someVisibleOn ? "indeterminate" : false}
+          disabled={!visibleIds.length}
+          aria-label={t("All")}
+          onCheckedChange={(checked) => setForm({
+            ...form,
+            selectedIds: toggleStationProductSelection(form.selectedIds, visibleIds, checked === true),
+          })} />
+        {t("All")}
+        <span className="text-xs font-normal text-muted-foreground">
+          {t("stationProductsOn", { n: form.selectedIds.length })}
+        </span>
+      </label>
+      {CATEGORIES.map((category) => {
+        const group = visible.filter((p) => p.category === category);
+        if (!group.length) return null;
+        return (
+          <div key={category} className="space-y-1">
+            <h4 className="pt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tv(category)}</h4>
+            <ul className="divide-y">
+              {group.map((product) => {
+                const on = selected.has(product.id);
                 return (
-                  <li key={product.id} className="flex flex-wrap items-center gap-3 py-2.5">
+                  <li key={product.id} className="flex items-center gap-3 py-2.5">
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium">{product.emoji} {product.name}</p>
                       <p className="text-xs text-muted-foreground">{tv(product.category)}</p>
                     </div>
-                    <div className="flex gap-1" role="group" aria-label={product.name}>
-                      {([["default", "useCategory"], ["include", "alwaysInclude"], ["exclude", "excludeProduct"]] as const).map(([value, label]) => (
-                        <Button key={value} type="button" size="sm" variant={mode === value ? "default" : "outline"}
-                          aria-pressed={mode === value} onClick={() => setOverride(selected, product.id, value)}>
-                          {t(label)}
-                        </Button>
-                      ))}
-                    </div>
+                    <Switch
+                      checked={on}
+                      aria-label={product.name}
+                      onCheckedChange={(checked) => setForm({
+                        ...form,
+                        selectedIds: toggleStationProductSelection(form.selectedIds, [product.id], checked),
+                      })} />
                   </li>
                 );
               })}
-          </ul>
-          {!products.length && <p className="py-6 text-center text-sm text-muted-foreground">{t("noProductsYet")}</p>}
-        </div>
-      </div>
-    )}
-  </div>;
+            </ul>
+          </div>
+        );
+      })}
+      {!products.length && <p className="py-6 text-center text-sm text-muted-foreground">{t("noProductsYet")}</p>}
+      {products.length > 0 && !visible.length && <p className="py-6 text-center text-sm text-muted-foreground">{t("noProducts")}</p>}
+    </div>
+    <div className="flex flex-wrap items-center gap-3 border-t pt-4">
+      <Button type="submit" disabled={!form.name.trim()}><Save />{t("saveStation")}</Button>
+      <Button type="button" variant="ghost" onClick={() => setForm(null)}>{t("cancel")}</Button>
+    </div>
+  </form>;
 }
 
 function PeopleManager({ kind }: { kind: "staff" | "customers" }) {

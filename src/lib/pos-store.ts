@@ -25,8 +25,11 @@ export interface StoreDetails { name: string; owner: string; logo: string; addre
 export interface PosSettings { itemDiscounts: boolean; currency: Currency; paymentOptions: string[]; vatRate?: number; /** true = menu prices already include VAT; false/undefined = VAT added on top (default, legacy behavior). */ vatIncluded?: boolean; specialRequests?: SpecialRequestPreset[]; /** Client-configured preparation stations. Undefined = defaults (Bar/Kitchen); [] = client deleted every station. */ stations?: StationConfig[]; }
 /**
  * A client-configured preparation station (e.g. Bar, Kitchen, Grill).
- * Lines appear here when their category is selected, or when the product
- * is explicitly included; explicitly excluded products never appear.
+ * The client toggles products On/Off in Admin -> Stations; only On
+ * products appear here. `productIds` is that On selection (saved with
+ * empty categories/exclusions). Legacy/default stations may still carry
+ * category selection until first edited and saved in the toggle form,
+ * which writes the explicit product selection.
  */
 export interface StationConfig {
   id: string;
@@ -288,6 +291,26 @@ export function lineMatchesStation(line: OrderLine, products: Product[], station
   return station.categories.includes(category);
 }
 
+/**
+ * Products currently On for a station, in catalog order. For a legacy
+ * category-based station (e.g. the Bar/Kitchen defaults before their
+ * first edit) this is the effective set the toggle form pre-checks;
+ * saving that form stores exactly these ids as the explicit selection.
+ */
+export function stationEffectiveProductIds(station: StationConfig, products: Product[]): string[] {
+  return products
+    .filter((p) => !station.excludedProductIds.includes(p.id)
+      && (station.productIds.includes(p.id) || station.categories.includes(p.category)))
+    .map((p) => p.id);
+}
+
+/** Apply an On/Off toggle to a selection (single product or the All checkbox). */
+export function toggleStationProductSelection(selectedIds: string[], productIds: string[], on: boolean): string[] {
+  const selected = new Set(selectedIds);
+  for (const id of productIds) { if (on) selected.add(id); else selected.delete(id); }
+  return [...selected];
+}
+
 /** Which stations must prepare this order (ids, in configured order). */
 export function orderStations(order: Pick<Order, "lines">, products: Product[], stations: StationConfig[] = getStations()): string[] {
   return stations
@@ -427,11 +450,29 @@ export const pos = {
   setStations(stations: StationConfig[]) {
     set({ settings: { ...state.settings, stations: normalizeStations(stations) ?? [] } });
   },
-  addStation(name: string): StationConfig | null {
+  addStation(name: string, productIds: string[] = []): StationConfig | null {
+    return pos.saveStation(name, productIds);
+  },
+  /**
+   * One save from the Admin -> Stations form: name + On product toggles
+   * together. Writes the explicit product selection (no categories or
+   * exclusions), so only On products appear on the station. Pass an id
+   * to edit an existing station in place.
+   */
+  saveStation(name: string, productIds: string[], id?: string): StationConfig | null {
     const clean = name.trim();
     if (!clean) return null;
-    const station: StationConfig = { id: crypto.randomUUID(), name: clean, categories: [], productIds: [], excludedProductIds: [] };
-    pos.setStations([...getStations(state.settings), station]);
+    const stations = getStations(state.settings);
+    const existing = id ? stations.find((s) => s.id === id) : undefined;
+    if (id && !existing) return null;
+    const station: StationConfig = {
+      id: existing?.id ?? crypto.randomUUID(),
+      name: clean,
+      categories: [],
+      productIds: [...new Set(productIds.filter((pid) => typeof pid === "string" && pid.length > 0))],
+      excludedProductIds: [],
+    };
+    pos.setStations(existing ? stations.map((s) => (s.id === station.id ? station : s)) : [...stations, station]);
     return station;
   },
   updateStation(id: string, patch: Partial<Omit<StationConfig, "id">>) {
@@ -441,8 +482,17 @@ export const pos = {
     pos.setStations(getStations(state.settings).filter((s) => s.id !== id));
   },
   saveProduct(product: Product) {
-    const products = state.products.some((p) => p.id === product.id) ? state.products.map((p) => p.id === product.id ? product : p) : [...state.products, product];
-    set({ products, cart: state.cart.flatMap((l) => l.product.id !== product.id ? [l] : product.stock > 0 ? [{ ...l, product, qty: Math.min(l.qty, product.stock) }] : []) });
+    const isNew = !state.products.some((p) => p.id === product.id);
+    const products = isNew ? [...state.products, product] : state.products.map((p) => p.id === product.id ? product : p);
+    // A brand-new product starts Off on every station: freeze any legacy
+    // category-based station to its current effective On products first,
+    // so the new product is not auto-included by its category.
+    const stations = isNew
+      ? getStations(state.settings).map((s) => s.categories.length || s.excludedProductIds.length
+        ? { ...s, categories: [], excludedProductIds: [], productIds: stationEffectiveProductIds(s, state.products) }
+        : s)
+      : getStations(state.settings);
+    set({ products, cart: state.cart.flatMap((l) => l.product.id !== product.id ? [l] : product.stock > 0 ? [{ ...l, product, qty: Math.min(l.qty, product.stock) }] : []), ...(isNew ? { settings: { ...state.settings, stations } } : {}) });
   },
   deleteProduct(id: string) {
     const stations = getStations(state.settings).map((s) => ({

@@ -16,7 +16,7 @@ import {
   type DeviceKind,
 } from "@/lib/device";
 import { useT, type TKey } from "@/lib/i18n";
-import { getStations, readLocalPosSnapshot, usePos } from "@/lib/pos-store";
+import { getStations, readLocalPosSnapshot, stationEffectiveProductIds, usePos } from "@/lib/pos-store";
 
 const fixedDeviceMeta: Record<"cashier" | "customer", { label: TKey; desc: TKey; icon: LucideIcon }> = {
   cashier: { label: "cashierDisplay", desc: "mainDevice", icon: LayoutGrid },
@@ -136,6 +136,7 @@ export function DevicePicker() {
   const { t } = useT();
   const { user, business, businesses, connect, connecting, signOut } = useCloudPos();
   const settings = usePos((s) => s.settings);
+  const products = usePos((s) => s.products);
   const stations = getStations(settings);
   const [error, setError] = useState<string | null>(null);
 
@@ -185,9 +186,10 @@ export function DevicePicker() {
             const meta = stationId ? null : fixedDeviceMeta[device as "cashier" | "customer"];
             const Icon = meta?.icon ?? ChefHat;
             const label = station ? t("stationDisplay", { name: station.name }) : meta ? t(meta.label) : device;
+            const onCount = station ? stationEffectiveProductIds(station, products).length : 0;
             const desc = station
-              ? station.categories.length
-                ? station.categories.join(" · ")
+              ? onCount
+                ? t("stationProductsOn", { n: onCount })
                 : t("stationNoCategories")
               : meta ? t(meta.desc) : "";
             return (
@@ -266,6 +268,7 @@ export function DeviceGate({ pathname, children }: { pathname: string; children:
   }, [pathname, user, business, device]);
 
   const settings = usePos((s) => s.settings);
+  const products = usePos((s) => s.products);
   const stations = getStations(settings);
   const allowed = business ? allowedDevices(business.role, stations) : [];
   const validDevice = device && allowed.includes(device) ? device : null;

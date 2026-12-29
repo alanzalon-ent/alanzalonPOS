@@ -57,7 +57,7 @@ function TicketLines({ lines }: { lines: OrderLine[] }) {
  * Shared station queue for every client-configured station
  * (/station/<id>, plus legacy /bar and /kitchen) and the cashier's
  * Active Orders (/orders, everything). Which lines appear is decided
- * by the station's categories/product overrides in Admin -> Stations;
+ * by the station's On product toggles in Admin -> Stations;
  * lines matching no station show only in Active Orders.
  *
  * One list, left to right, oldest (next to make) first, with no

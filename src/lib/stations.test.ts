@@ -147,3 +147,81 @@ describe("client-configured stations", () => {
     expect(stationRail(store.getPosState().orders, products, "all", defaults)).toHaveLength(1);
   });
 });
+
+describe("product-toggle station form model", () => {
+  beforeEach(() => localStorage.clear());
+
+  it("one save writes name + On products only; Off products do not appear", async () => {
+    const store = await freshStore();
+    store.replacePosState({ products });
+    const espresso = store.pos.saveStation("  Espresso Station ", ["p1"]);
+    expect(espresso).toMatchObject({
+      name: "Espresso Station", categories: [], productIds: ["p1"], excludedProductIds: [],
+    });
+    const stations = store.getStations(store.getPosState().settings);
+    const order = makeOrder();
+    expect(stationLines(order, products, espresso!.id, stations).map((l) => l.name)).toEqual(["Latte"]);
+    // Editing in place keeps the id and replaces the selection.
+    const edited = store.pos.saveStation("Espresso", ["p1", "p2"], espresso!.id);
+    expect(edited?.id).toBe(espresso!.id);
+    expect(store.getStations(store.getPosState().settings).find((s) => s.id === espresso!.id)?.productIds)
+      .toEqual(["p1", "p2"]);
+    expect(store.pos.saveStation("   ", ["p1"])).toBeNull();
+    expect(store.pos.saveStation("Ghost", [], "missing-id")).toBeNull();
+  });
+
+  it("All checkbox toggles the visible products on and off", async () => {
+    const store = await freshStore();
+    // All On (visible = search-filtered subset), keeping other selections.
+    expect(store.toggleStationProductSelection(["p4"], ["p1", "p2"], true).sort())
+      .toEqual(["p1", "p2", "p4"]);
+    // All Off removes only the visible ones.
+    expect(store.toggleStationProductSelection(["p1", "p2", "p4"], ["p1", "p2"], false))
+      .toEqual(["p4"]);
+    // Single toggle.
+    expect(store.toggleStationProductSelection([], ["p1"], true)).toEqual(["p1"]);
+    expect(store.toggleStationProductSelection(["p1"], ["p1"], false)).toEqual([]);
+  });
+
+  it("editing a category default pre-checks its effective products, then saves explicit ids", async () => {
+    const store = await freshStore();
+    const [bar, kitchen] = store.defaultStations();
+    expect(store.stationEffectiveProductIds(bar!, products)).toEqual(["p1"]);
+    expect(store.stationEffectiveProductIds(kitchen!, products)).toEqual(["p2", "p3"]);
+    // Legacy include/exclude config also maps to effective toggles.
+    const legacy: StationConfig = {
+      id: "x", name: "X", categories: ["Coffee"], productIds: ["p4"], excludedProductIds: ["p1"],
+    };
+    expect(store.stationEffectiveProductIds(legacy, products)).toEqual(["p4"]);
+
+    store.replacePosState({ products });
+    const saved = store.pos.saveStation("Bar", store.stationEffectiveProductIds(bar!, products), "bar");
+    expect(saved).toMatchObject({ id: "bar", categories: [], productIds: ["p1"], excludedProductIds: [] });
+    const order = makeOrder();
+    const stations = store.getStations(store.getPosState().settings);
+    expect(stationLines(order, products, "bar", stations).map((l) => l.name)).toEqual(["Latte"]);
+    expect(stationLines(order, products, "kitchen", stations).map((l) => l.name))
+      .toEqual(["Pecan Pie", "Club Sandwich"]);
+  });
+
+  it("a newly added product starts Off on every station, including defaults", async () => {
+    const store = await freshStore();
+    store.replacePosState({ products });
+    store.pos.saveProduct({
+      id: "p5", name: "Spanish Latte", category: "Coffee", price: 20, stock: 10, barcode: "", emoji: "☕",
+    });
+    const stations = store.getStations(store.getPosState().settings);
+    // Bar was frozen to its previous effective products; p5 is not On.
+    expect(stations.find((s) => s.id === "bar")).toMatchObject({ categories: [], productIds: ["p1"] });
+    expect(stations.find((s) => s.id === "kitchen")).toMatchObject({ categories: [], productIds: ["p2", "p3"] });
+    const order = makeOrder({
+      lines: [{ name: "Spanish Latte", qty: 1, price: 20, productId: "p5", category: "Coffee" }],
+    });
+    const catalog = store.getPosState().products;
+    expect(stationLines(order, catalog, "bar", stations)).toEqual([]);
+    // Client toggles it On by editing the station.
+    store.pos.saveStation("Bar", ["p1", "p5"], "bar");
+    const updated = store.getStations(store.getPosState().settings);
+    expect(stationLines(order, catalog, "bar", updated).map((l) => l.name)).toEqual(["Spanish Latte"]);
+  });
+});
