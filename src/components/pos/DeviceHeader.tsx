@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { LayoutGrid, LogOut, MonitorSmartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { usePos } from "@/lib/pos-store";
  * device label only — no prices, admin, reports, settings or inventory.
  * Switch device and Log out stay reachable for staff.
  */
-export function DeviceHeader({ labelKey, actions }: { labelKey: TKey; actions?: ReactNode }) {
+export function DeviceHeader({ labelKey }: { labelKey: TKey }) {
   const navigate = useNavigate();
   const { t } = useT();
   const store = usePos((s) => s.store);
@@ -36,7 +36,6 @@ export function DeviceHeader({ labelKey, actions }: { labelKey: TKey; actions?: 
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
-          {actions}
           {device === "cashier" && (
             <Button variant="secondary" asChild className="gap-1.5 px-2.5 sm:px-3">
               <Link to="/"><LayoutGrid /><span className="hidden sm:inline">{t("backToCashier")}</span></Link>

@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, History as HistoryIcon, Undo2 } from "lucide-react";
 import { TopNav } from "./TopNav";
 import { DeviceHeader } from "./DeviceHeader";
-import { isOrderType, isUnpaidOrder, pos, usePos, type OrderLine } from "@/lib/pos-store";
+import { isUnpaidOrder, pos, usePos, type OrderLine } from "@/lib/pos-store";
 import { stationHistory, stationRail, type StationKind } from "@/lib/device";
+import { OrderMetadata } from "./OrderMetadata";
 import { Button } from "@/components/ui/button";
 import { useT, type TKey } from "@/lib/i18n";
 
@@ -13,25 +14,18 @@ const labelKey: Record<StationKind, TKey> = {
   all: "activeOrders",
 };
 
-const URGENT_MINUTES = 10;
 const clock = (at: number) =>
   new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
-function TicketLines({ lines, large = false }: { lines: OrderLine[]; large?: boolean }) {
+function TicketLines({ lines }: { lines: OrderLine[] }) {
   const { t } = useT();
   return (
-    <ul className={large ? "space-y-3" : "space-y-1"}>
+    <ul className="mt-2 space-y-2 text-sm">
       {lines.map((l, i) => (
-        <li
-          key={i}
-          className={
-            large ? "text-[23px] font-bold leading-tight" : "text-base font-semibold leading-snug"
-          }
-        >
-          <span className="font-extrabold tabular-nums text-primary">{l.qty}×</span>{" "}
-          <bdi>{l.name}</bdi>
+        <li key={i}>
+          <b>{l.qty}×</b> {l.name}
           {l.addons && l.addons.length > 0 && (
-            <span className="mt-1 flex flex-wrap gap-1">
+            <div className="mt-1 flex flex-wrap gap-1">
               {l.addons.map((a) => (
                 <span
                   key={a.id}
@@ -40,15 +34,15 @@ function TicketLines({ lines, large = false }: { lines: OrderLine[]; large?: boo
                   <bdi>{a.label}</bdi>
                 </span>
               ))}
-            </span>
+            </div>
           )}
           {l.note && (
-            <span
+            <p
               dir="auto"
-              className="mt-1 block whitespace-pre-wrap break-words border-s-2 border-primary ps-2 text-start text-sm font-semibold text-accent-foreground"
+              className="mt-1 whitespace-pre-wrap break-words border-s-2 border-primary ps-2 text-start font-semibold text-accent-foreground"
             >
               {t("specialRequest")}: {l.note}
-            </span>
+            </p>
           )}
         </li>
       ))}
@@ -57,17 +51,18 @@ function TicketLines({ lines, large = false }: { lines: OrderLine[]; large?: boo
 }
 
 /**
- * Station ticket rail used by Bar (/bar, drinks only), Kitchen
+ * Shared station queue used by Bar (/bar, drinks only), Kitchen
  * (/kitchen, pastry & food only) and the cashier's Active Orders
  * (/orders, everything). Retail lines show on neither station — the
  * cashier hands them over at the counter.
  *
- * One rail, left to right, oldest (next to make) first. There is no
- * "Ready" window: one "Mark Ready" tap finishes this station's ticket
- * and moves it to the station History, where Recall brings it back if
- * it was removed unintentionally. Completion is per station, so a
- * mixed order stays on the other station's rail until that station
- * also marks it ready.
+ * Same page and card look as before; only the arrangement changed:
+ * one list, left to right, oldest (next to make) first, with no
+ * "Ready" window. One "Mark Ready" tap finishes this station's
+ * ticket and moves it to the station History, where Recall brings
+ * it back if it was removed unintentionally. Completion is per
+ * station, so a mixed order stays on the other station's list
+ * until that station also marks it ready.
  */
 export function StationDisplay({ station }: { station: StationKind }) {
   const orders = usePos((s) => s.orders);
@@ -82,189 +77,116 @@ export function StationDisplay({ station }: { station: StationKind }) {
 
   const rail = stationRail(orders, products, station);
   const history = stationHistory(orders, products, station, now);
-
-  const historyButton = (
-    <Button
-      variant="secondary"
-      onClick={() => setView(view === "history" ? "rail" : "history")}
-      className="gap-1.5 px-2.5 sm:px-3"
-      aria-pressed={view === "history"}
-    >
-      <HistoryIcon />
-      <span className="hidden sm:inline">{t("history")}</span>
-      <span className="grid min-w-5 place-items-center rounded-full bg-shell px-1 text-[11px] font-extrabold tabular-nums text-shell-foreground">
-        {history.length}
-      </span>
-    </Button>
-  );
+  const inHistory = view === "history";
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background">
-      {station === "all" ? (
-        <>
-          <TopNav />
-          <div className="flex items-center gap-2 bg-shell px-4 pb-2.5 text-shell-foreground">
-            <span className="inline-flex items-center gap-2 rounded-full bg-shell-2 px-3 py-1 text-sm font-bold">
-              <span className="size-2.5 rounded-[3px] bg-warning" />
-              {t("Pending")} <span className="tabular-nums">{rail.length}</span>
+    <div className="min-h-screen bg-shell">
+      {station === "all" ? <TopNav /> : <DeviceHeader labelKey={labelKey[station]} />}
+      <main className="p-4">
+        <section className="rounded-2xl bg-shell-2 p-3">
+          <h2 className="mb-3 flex items-center gap-2 px-1 font-display font-semibold text-shell-foreground">
+            <span className={`size-2.5 rounded-full ${inHistory ? "bg-success" : "bg-warning"}`} />
+            {inHistory ? t("history") : t("Pending")}
+            <span className="text-sm text-shell-muted">
+              {inHistory ? history.length : rail.length}
             </span>
-            <span className="ms-auto">{historyButton}</span>
-          </div>
-        </>
-      ) : (
-        <DeviceHeader labelKey={labelKey[station]} actions={historyButton} />
-      )}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setView(inHistory ? "rail" : "history")}
+              className="ms-auto gap-1.5"
+              aria-pressed={inHistory}
+            >
+              {inHistory ? <ArrowLeft className="rtl:rotate-180" /> : <HistoryIcon />}
+              {inHistory ? t("backToMain") : `${t("history")} (${history.length})`}
+            </Button>
+          </h2>
 
-      {view === "rail" ? (
-        <main className="flex-1 p-4">
-          {rail.length ? (
-            <div className="mx-auto grid w-full max-w-[1680px] grid-cols-[repeat(auto-fit,minmax(min(248px,100%),1fr))] items-stretch gap-4">
-              {rail.map(({ order: o, lines }) => {
-                const elapsedMin = Math.max(0, Math.floor((now - o.createdAt) / 60000));
-                const urgent = elapsedMin >= URGENT_MINUTES;
-                return (
-                  <article
+          {!inHistory ? (
+            rail.length ? (
+              <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                {rail.map(({ order: o, lines }) => (
+                  <Button
+                    variant="ghost"
                     key={o.id}
-                    className="flex min-h-[440px] animate-pop flex-col overflow-hidden rounded-[20px] border border-border bg-card shadow-card"
+                    onClick={() => pos.markReady(o.id, station)}
+                    className="block h-auto w-full animate-pop whitespace-normal rounded-xl bg-card p-4 text-start shadow-card transition active:scale-[.98]"
                   >
-                    <div
-                      className={`flex min-h-16 items-stretch ${urgent ? "bg-destructive text-destructive-foreground" : "bg-warning text-foreground"}`}
-                    >
-                      <span className="flex items-center border-e-2 border-foreground/25 px-4 font-display text-[34px] font-extrabold leading-none tabular-nums">
-                        {o.number}
-                      </span>
-                      <span className="flex items-center px-3.5 text-lg font-extrabold uppercase tracking-wide">
-                        {isOrderType(o.orderType) ? t(o.orderType) : t("notSpecified")}
-                      </span>
-                      {isUnpaidOrder(o) && (
-                        <span className="ms-auto me-3 self-center rounded-full bg-foreground/15 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide">
-                          {t("unpaid")}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2.5 border-b border-border px-4 py-2.5 text-sm font-bold text-muted-foreground">
-                      <span className="tabular-nums">{clock(o.createdAt)}</span>
-                      {o.pagerNumber?.trim() && (
-                        <span>
-                          {t("pagerNo")} <bdi>{o.pagerNumber}</bdi>
-                        </span>
-                      )}
-                      <span
-                        className={`ms-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[15px] font-extrabold tabular-nums ${urgent ? "bg-destructive/10 text-destructive" : "bg-accent text-accent-foreground"}`}
-                      >
-                        {urgent && (
-                          <span className="size-2 animate-pulse rounded-full bg-destructive" />
-                        )}
-                        {t("min", { n: elapsedMin })}
-                      </span>
-                    </div>
-                    <div className="px-4 py-3.5">
-                      <TicketLines lines={lines} large />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => pos.markReady(o.id, station)}
-                      className="mx-3.5 mb-3.5 mt-auto flex min-h-[78px] touch-manipulation flex-col items-center justify-center rounded-2xl bg-shell px-3 py-3 text-shell-foreground transition active:bg-primary active:text-primary-foreground"
-                    >
-                      <span className="font-display text-[28px] font-extrabold leading-tight tracking-wide">
-                        {t("markReady")}
-                      </span>
-                      <span className="text-[13px] font-bold tracking-wide text-primary">
-                        {t("markReadySub")}
-                      </span>
-                    </button>
-                  </article>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="grid flex-1 place-items-center py-16 text-center">
-              <div>
-                <p className="text-lg font-bold text-muted-foreground">{t("noOrders")}</p>
-                {history.length > 0 && (
-                  <Button variant="secondary" className="mt-4" onClick={() => setView("history")}>
-                    {t("history")} ({history.length})
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
-        </main>
-      ) : (
-        <main className="flex-1 p-4">
-          <div className="mx-auto w-full max-w-[980px]">
-            <div className="mb-3.5 flex flex-wrap items-center gap-3">
-              <h2 className="font-display text-2xl font-extrabold">
-                {t("history")} — {t(labelKey[station])}
-              </h2>
-              <Button className="ms-auto gap-1.5" onClick={() => setView("rail")}>
-                <ArrowLeft className="rtl:rotate-180" />
-                {t("backToMain")}
-              </Button>
-            </div>
-            {history.length ? (
-              <div className="grid gap-3">
-                {history.map(({ order: o, lines, finishedAt }) => (
-                  <article
-                    key={o.id}
-                    className="flex flex-wrap items-center gap-4 rounded-[18px] border border-border bg-card px-4 py-4 shadow-card"
-                  >
-                    <div className="min-w-0 flex-1 basis-80">
-                      <div className="flex flex-wrap items-center gap-2.5">
-                        <span className="font-display text-xl font-extrabold tabular-nums">
-                          #{o.number}
-                        </span>
-                        <span className="text-[15px] font-extrabold uppercase tracking-wide text-muted-foreground">
-                          {isOrderType(o.orderType) ? t(o.orderType) : t("notSpecified")}
-                        </span>
-                        <span className="rounded-full bg-shell px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-primary">
-                          {t("Done")}
-                        </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-display text-xl font-bold">#{o.number}</span>
                         {isUnpaidOrder(o) && (
                           <span className="rounded-full bg-destructive px-2 py-0.5 text-[11px] font-bold uppercase text-destructive-foreground">
                             {t("unpaid")}
                           </span>
                         )}
                       </div>
-                      <div className="mt-1.5">
-                        <TicketLines lines={lines} />
-                      </div>
-                      <p className="mt-1.5 text-[13px] font-semibold tabular-nums text-muted-foreground">
-                        {t("orderTime")} {clock(o.createdAt)} · {t("finishedTime")}{" "}
-                        {clock(finishedAt)} ·{" "}
-                        {t("tookMin", {
-                          n: Math.max(0, Math.round((finishedAt - o.createdAt) / 60000)),
-                        })}
-                        {o.pagerNumber?.trim() ? (
-                          <>
-                            {" "}
-                            · {t("pagerNo")} <bdi>{o.pagerNumber}</bdi>
-                          </>
-                        ) : null}
-                      </p>
+                      <span className="text-xs text-muted-foreground">
+                        {t("min", { n: Math.max(0, Math.floor((now - o.createdAt) / 60000)) })}
+                      </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        pos.recallStationTicket(o.id, station);
-                        setView("rail");
-                      }}
-                      className="flex touch-manipulation items-center gap-2 rounded-[14px] bg-primary px-5 py-3.5 text-base font-extrabold text-primary-foreground transition active:scale-[.98]"
-                    >
-                      <Undo2 className="size-5 rtl:-scale-x-100" />
-                      {t("recall")}
-                    </button>
-                  </article>
+                    <div className="mt-2 border-b pb-2">
+                      <OrderMetadata order={o} />
+                    </div>
+                    <TicketLines lines={lines} />
+                    <div className="mt-3 rounded-lg bg-warning py-2 text-center text-sm font-bold text-foreground">
+                      {t("markReady")}
+                    </div>
+                  </Button>
                 ))}
               </div>
             ) : (
-              <p className="py-16 text-center font-semibold text-muted-foreground">
-                {t("noHistoryTickets")}
-              </p>
-            )}
-          </div>
-        </main>
-      )}
+              <p className="py-8 text-center text-sm text-shell-muted">{t("noOrders")}</p>
+            )
+          ) : history.length ? (
+            <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {history.map(({ order: o, lines, finishedAt }) => (
+                <div
+                  key={o.id}
+                  className="animate-pop rounded-xl bg-card p-4 shadow-card"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-display text-xl font-bold">#{o.number}</span>
+                      {isUnpaidOrder(o) && (
+                        <span className="rounded-full bg-destructive px-2 py-0.5 text-[11px] font-bold uppercase text-destructive-foreground">
+                          {t("unpaid")}
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-xs text-muted-foreground">
+                      {t("finishedTime")} {clock(finishedAt)}
+                    </span>
+                  </div>
+                  <div className="mt-2 border-b pb-2">
+                    <OrderMetadata order={o} />
+                  </div>
+                  <TicketLines lines={lines} />
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {t("orderTime")} {clock(o.createdAt)} ·{" "}
+                    {t("tookMin", {
+                      n: Math.max(0, Math.round((finishedAt - o.createdAt) / 60000)),
+                    })}
+                  </p>
+                  <Button
+                    variant="ghost"
+                    onClick={() => {
+                      pos.recallStationTicket(o.id, station);
+                      setView("rail");
+                    }}
+                    className="mt-3 flex h-auto w-full items-center justify-center gap-1.5 rounded-lg bg-success py-2 text-sm font-bold text-foreground transition active:scale-[.98]"
+                  >
+                    <Undo2 className="size-4 rtl:-scale-x-100" />
+                    {t("recall")}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="py-8 text-center text-sm text-shell-muted">{t("noHistoryTickets")}</p>
+          )}
+        </section>
+      </main>
     </div>
   );
 }
