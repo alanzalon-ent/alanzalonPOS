@@ -115,12 +115,7 @@ export function StationDisplay({ station }: { station: StationKind }) {
             rail.length ? (
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {rail.map(({ order: o, lines }) => (
-                  <Button
-                    variant="ghost"
-                    key={o.id}
-                    onClick={() => pos.markReady(o.id, station)}
-                    className={`${ticketCardClass} animate-pop whitespace-normal transition active:scale-[.98]`}
-                  >
+                  <div key={o.id} className={`${ticketCardClass} animate-pop`}>
                     <div className="flex shrink-0 items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="font-display text-xl font-bold">#{o.number}</span>
@@ -140,10 +135,14 @@ export function StationDisplay({ station }: { station: StationKind }) {
                     <div className="min-h-0 flex-1 overflow-y-auto">
                       <TicketLines lines={lines} />
                     </div>
-                    <div className="mt-3 shrink-0 rounded-lg bg-warning py-2 text-center text-sm font-bold text-foreground">
+                    <Button
+                      variant="ghost"
+                      onClick={() => pos.markReady(o.id, station)}
+                      className="mt-3 flex h-auto w-full shrink-0 items-center justify-center rounded-lg bg-warning py-2 text-sm font-bold text-foreground transition active:scale-[.98]"
+                    >
                       {t("markReady")}
-                    </div>
-                  </Button>
+                    </Button>
+                  </div>
                 ))}
               </div>
             ) : (
