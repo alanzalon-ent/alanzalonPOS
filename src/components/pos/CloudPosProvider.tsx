@@ -6,6 +6,14 @@ import { supabase } from "@/integrations/supabase/client";
 import { restoreLocalPos } from "@/lib/pos-store";
 import type { BusinessRole } from "@/lib/cloud-pos-data";
 import { CloudPosSession, type CloudSyncNotice } from "@/lib/cloud-pos-sync";
+import {
+  cacheOfflineBusinesses,
+  cacheOfflineIdentity,
+  clearOfflineIdentity,
+  readOfflineBusinesses,
+  readOfflineIdentity,
+  shouldUseOfflineIdentity,
+} from "@/lib/offline-cache";
 
 export type CloudBusiness = { id: string; name: string; currency: string; role: BusinessRole };
 type CloudPosContextValue = {
@@ -62,19 +70,48 @@ export function CloudPosProvider({ children, queryClient }: { children: ReactNod
 
   useEffect(() => {
     let active = true;
-    void supabase.auth.getUser().then(({ data }) => {
+    // getSession reads the saved session locally (getUser needs network).
+    // Offline with an expired token it returns null + error; fall back to
+    // the cached identity so the POS still opens on its saved snapshot.
+    const applyUser = (nextUser: User | null, sessionError = false) => {
       if (!active) return;
-      hadUser.current = Boolean(data.user);
-      setUser(data.user);
+      if (nextUser) {
+        cacheOfflineIdentity({ userId: nextUser.id, email: nextUser.email ?? "" });
+        hadUser.current = true;
+        setUser(nextUser);
+      } else if (shouldUseOfflineIdentity({
+        hasSession: false,
+        sessionError,
+        online: typeof navigator === "undefined" ? true : navigator.onLine,
+      })) {
+        const cached = readOfflineIdentity();
+        hadUser.current = Boolean(cached);
+        setUser(cached ? ({ id: cached.userId, email: cached.email } as User) : null);
+      } else {
+        setUser(null);
+      }
       setAuthReady(true);
-    }).catch(() => { if (active) setAuthReady(true); });
+    };
+    void supabase.auth.getSession()
+      .then(({ data, error }) => applyUser(data.session?.user ?? null, Boolean(error)))
+      .catch(() => applyUser(null, true));
     const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
-      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
-      hadUser.current = hadUser.current || Boolean(nextSession?.user);
-      setUser(nextSession?.user ?? null);
-      setAuthReady(true);
-      void router.invalidate();
-      if (event !== "SIGNED_OUT") void queryClient.invalidateQueries();
+      if (event === "SIGNED_OUT") {
+        clearOfflineIdentity();
+        hadUser.current = false;
+        setUser(null);
+        setAuthReady(true);
+        void router.invalidate();
+        return;
+      }
+      if (event !== "SIGNED_IN" && event !== "USER_UPDATED" && event !== "TOKEN_REFRESHED") return;
+      if (nextSession?.user) {
+        applyUser(nextSession.user);
+        void router.invalidate();
+        void queryClient.invalidateQueries();
+      }
+      // Null session on a refresh event offline: keep the current
+      // (possibly cached) user instead of kicking back to login.
     });
     return () => { active = false; data.subscription.unsubscribe(); };
   }, [queryClient, router]);
@@ -125,7 +162,21 @@ export function CloudPosProvider({ children, queryClient }: { children: ReactNod
     hadUser.current = true;
     let cancelled = false;
     setConnecting(true);
-    void listBusinesses().then(async (list) => {
+    // Offline: the cloud list fails, so open the last known business from
+    // cache; CloudPosSession.initialize() then restores the saved POS
+    // snapshot and queues changes until internet returns.
+    const loadBusinesses = async (): Promise<CloudBusiness[]> => {
+      try {
+        const list = await listBusinesses();
+        cacheOfflineBusinesses(user.id, list);
+        return list;
+      } catch (error) {
+        const cached = readOfflineBusinesses(user.id);
+        if (cached.length) return cached;
+        throw error;
+      }
+    };
+    void loadBusinesses().then(async (list) => {
       if (cancelled || version !== connectionVersion.current) return;
       setBusinesses(list);
       const savedId = localStorage.getItem(activeBusinessKey(user.id));
@@ -142,15 +193,20 @@ export function CloudPosProvider({ children, queryClient }: { children: ReactNod
       session.current = nextSession;
       setBusiness(selected);
     }).catch((error) => {
-      if (!cancelled) setNotice({ status: "error", message: error instanceof Error ? error.message : "Could not load Cloud businesses.", pending: 0 });
+      if (!cancelled) setNotice({
+        status: typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "error",
+        message: error instanceof Error ? error.message : "Could not load Cloud businesses.",
+        pending: 0,
+      });
     }).finally(() => { if (!cancelled && version === connectionVersion.current) setConnecting(false); });
     return () => { cancelled = true; };
   }, [authReady, user]);
 
   const refreshBusinesses = useCallback(async () => {
     const list = await listBusinesses();
+    if (user) cacheOfflineBusinesses(user.id, list);
     setBusinesses(list);
-  }, []);
+  }, [user]);
 
   const createBusiness = useCallback(async (name: string, importLocal: boolean) => {
     const cleanName = name.trim();
@@ -183,8 +239,11 @@ export function CloudPosProvider({ children, queryClient }: { children: ReactNod
     ++connectionVersion.current;
     session.current?.dispose();
     session.current = null;
-    const { error } = await supabase.auth.signOut();
-    if (error) throw error;
+    clearOfflineIdentity();
+    try {
+      // Best effort: offline sign-out must still clear this device.
+      await supabase.auth.signOut();
+    } catch { /* local state below is cleared regardless */ }
     restoreLocalPos();
     hadUser.current = false;
     setUser(null);
@@ -193,6 +252,21 @@ export function CloudPosProvider({ children, queryClient }: { children: ReactNod
     setNotice(initialNotice);
     await navigate({ to: "/login", replace: true });
   }, [navigate, queryClient]);
+
+  // Clear Offline indicator + flush queued changes when internet returns;
+  // show it immediately when the connection drops mid-shift.
+  useEffect(() => {
+    const onOffline = () => setNotice((prev) => prev.status === "saved"
+      ? { status: "offline", message: "Offline — changes are saved on this device and will sync when internet returns.", pending: prev.pending }
+      : prev);
+    const onOnline = () => { void session.current?.flush().catch(() => {}); };
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+    };
+  }, []);
 
   return <CloudPosContext.Provider value={{
     authReady, user, businesses, business, connecting, notice,

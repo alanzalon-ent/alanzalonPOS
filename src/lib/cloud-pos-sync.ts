@@ -129,6 +129,15 @@ export class CloudPosSession {
   async initialize() {
     const cached = readStoredPosSnapshot(this.storageKey);
     this.revision = this.readCachedRevision();
+    // Known-offline cold start: open the saved snapshot immediately
+    // instead of waiting on cloud fetches that cannot succeed.
+    if (cached && typeof navigator !== "undefined" && !navigator.onLine) {
+      this.applySnapshot({ ...emptyPosState(), ...cached }, true);
+      installPosPersistence(this.adapter);
+      this.subscribe();
+      this.notify("offline", "Offline — showing this device's saved copy. Changes will sync when internet returns.");
+      return;
+    }
     if (this.queue.length && cached) {
       this.applySnapshot({ ...emptyPosState(), ...cached }, true);
       installPosPersistence(this.adapter);
@@ -179,7 +188,12 @@ export class CloudPosSession {
     }
   }
 
-  private handleOnline = () => { void this.flush(); };
+  private handleOnline = () => {
+    // Flush queued offline changes, then pull anything other devices
+    // saved while this one was offline.
+    this.refreshRequested = true;
+    void this.flush();
+  };
 
   private notify(status: CloudSyncStatus, message = "") {
     this.onNotice({ status, message, pending: this.queue.length });
@@ -221,6 +235,13 @@ export class CloudPosSession {
 
   async flush() {
     if (this.running || this.disposed) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      // Keep everything queued; the online listener flushes on reconnect.
+      if (this.queue.length) {
+        this.notify("offline", "Offline — changes are queued on this device and will sync when internet returns.");
+      }
+      return;
+    }
     if (!this.queue.length) {
       if (this.refreshRequested) await this.refresh();
       return;
@@ -264,6 +285,7 @@ export class CloudPosSession {
 
   async refresh() {
     if (this.refreshing || this.running || this.queue.length || this.disposed) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
     this.refreshing = true;
     const version = this.mutationVersion;
     this.refreshRequested = false;
