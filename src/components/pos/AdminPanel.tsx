@@ -1,6 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import { useT, type TKey } from "@/lib/i18n";
-import { Building2, Boxes, Settings2, Users, Contact, LockKeyhole, Plus, Pencil, Trash2, Save, ArrowLeft } from "lucide-react";
+import { Building2, Boxes, Settings2, Users, Contact, LockKeyhole, Plus, Pencil, Trash2, Save, ArrowLeft, Upload, Loader2, ImageOff } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useCloudPos } from "./CloudPosProvider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -59,12 +62,68 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
 function StoreForm() {
   const { t } = useT();
   const store = usePos((s) => s.store);
+  const { business } = useCloudPos();
   const [draft, setDraft] = useState(store);
   const [saved, setSaved] = useState(false);
-  const fields = [["name", "storeName"], ["owner", "ownerName"], ["logo", "logo"], ["address", "address"], ["contact", "contactNumber"], ["instagram", "instagram"]] as const;
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
+  const logoInputRef = useRef<HTMLInputElement>(null);
+  const fields = [["name", "storeName"], ["owner", "ownerName"], ["address", "address"], ["contact", "contactNumber"], ["instagram", "instagram"]] as const;
+
+  // Logo changes persist immediately through the shared store (and thus the
+  // cloud-sync commit), without saving other unsaved draft edits.
+  function applyLogo(logo: string) {
+    setDraft((prev) => ({ ...prev, logo }));
+    setLogoFailed(false);
+    pos.updateStore({ ...store, logo });
+  }
+
+  async function handleLogoFile(file: File | undefined) {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) { toast.error(t("logoImageOnly")); return; }
+    if (file.size > 10 * 1024 * 1024) { toast.error(t("logoTooLarge")); return; }
+    if (!business) { toast.error(t("logoNeedsBusiness")); return; }
+    const ext = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "")
+      || file.type.split("/").pop()?.replace(/[^a-z0-9]/g, "") || "jpg";
+    const path = `${business.id}/logo-${Date.now()}-${crypto.randomUUID()}.${ext}`;
+    setUploadingLogo(true);
+    try {
+      const { error } = await supabase.storage.from("store-assets")
+        .upload(path, file, { cacheControl: "3600", upsert: false, contentType: file.type });
+      if (error) throw error;
+      const { data } = supabase.storage.from("store-assets").getPublicUrl(path);
+      applyLogo(data.publicUrl);
+      toast.success(t("logoUploaded"));
+    } catch (error) {
+      console.error(error);
+      toast.error(t("logoUploadFailed"));
+    } finally {
+      setUploadingLogo(false);
+      if (logoInputRef.current) logoInputRef.current.value = "";
+    }
+  }
+
   return <form onSubmit={(e) => { e.preventDefault(); pos.updateStore({ ...draft, name: draft.name.trim() }); setSaved(true); }} className="space-y-5">
-    <div className="grid gap-4 sm:grid-cols-2">{fields.map(([key, label]) => <label key={key} className="space-y-2 text-sm font-medium"><span>{t(label)}</span><Input dir="auto" required={key === "name"} value={draft[key]} onChange={(e) => { setDraft({ ...draft, [key]: e.target.value }); setSaved(false); }} maxLength={key === "logo" ? 1000 : 200} type={key === "contact" ? "tel" : "text"} /></label>)}</div>
-    <div className="flex items-center gap-3"><Button type="submit" disabled={!draft.name.trim()}><Save />{t("saveStore")}</Button>{saved && <span role="status" className="text-sm text-success">{t("saved")}</span>}</div>
+    <div className="space-y-2">
+      <span className="text-sm font-medium">{t("logo")}</span>
+      <div className="flex flex-wrap items-center gap-4">
+        {draft.logo && !logoFailed
+          ? <img src={draft.logo} alt={`${draft.name} logo`} className="size-20 shrink-0 rounded-lg border bg-card object-contain" onError={() => setLogoFailed(true)} />
+          : <div className="grid size-20 shrink-0 place-items-center rounded-lg bg-primary font-display text-2xl font-bold text-primary-foreground">{(draft.name || "A").charAt(0).toUpperCase()}</div>}
+        <div className="space-y-2">
+          {!draft.logo && <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><ImageOff className="size-4" />{t("noLogoYet")}</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" disabled={uploadingLogo} onClick={() => logoInputRef.current?.click()}>
+              {uploadingLogo ? <Loader2 className="animate-spin" /> : <Upload />}{uploadingLogo ? t("uploadingLogo") : t("uploadLogo")}
+            </Button>
+            {draft.logo && <Button type="button" variant="ghost" className="text-destructive" disabled={uploadingLogo} onClick={() => { applyLogo(""); toast.success(t("logoRemoved")); }}><Trash2 />{t("removeLogo")}</Button>}
+          </div>
+        </div>
+        <input ref={logoInputRef} type="file" accept="image/*" className="hidden" aria-label={t("uploadLogo")} onChange={(e) => void handleLogoFile(e.target.files?.[0])} />
+      </div>
+    </div>
+    <div className="grid gap-4 sm:grid-cols-2">{fields.map(([key, label]) => <label key={key} className="space-y-2 text-sm font-medium"><span>{t(label)}</span><Input dir="auto" required={key === "name"} value={draft[key]} onChange={(e) => { setDraft({ ...draft, [key]: e.target.value }); setSaved(false); }} maxLength={200} type={key === "contact" ? "tel" : "text"} /></label>)}</div>
+    <div className="flex items-center gap-3"><Button type="submit" disabled={!draft.name.trim() || uploadingLogo}><Save />{t("saveStore")}</Button>{saved && <span role="status" className="text-sm text-success">{t("saved")}</span>}</div>
   </form>;
 }
 

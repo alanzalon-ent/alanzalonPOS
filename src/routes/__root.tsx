@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { useSession } from "../lib/auth";
 import { CloudPosProvider } from "../components/pos/CloudPosProvider";
 import { DeviceGate } from "../components/pos/DeviceGate";
+import { Toaster } from "../components/ui/sonner";
 
 function NotFoundComponent() {
   return (
@@ -149,6 +150,7 @@ function RootComponent() {
           {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
           <Outlet />
         </DeviceGate>
+        <Toaster />
       </CloudPosProvider>
     </QueryClientProvider>
   );

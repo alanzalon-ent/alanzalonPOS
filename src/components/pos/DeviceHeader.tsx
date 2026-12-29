@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { LayoutGrid, LogOut, MonitorSmartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,14 +18,18 @@ export function DeviceHeader({ labelKey }: { labelKey: TKey }) {
   const store = usePos((s) => s.store);
   const { user, business, signOut } = useCloudPos();
   const device = user && business ? readSavedDevice(user.id, business.id) : null;
+  const [logoFailed, setLogoFailed] = useState(false);
+  useEffect(() => { setLogoFailed(false); }, [store.logo]);
 
   return (
     <header className="sticky top-0 z-30 bg-shell text-shell-foreground">
       <div className="flex flex-wrap items-center gap-3 px-4 py-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary font-display text-sm font-bold text-primary-foreground">
-            {(store.name || "A").charAt(0).toUpperCase()}
-          </div>
+          {store.logo && !logoFailed
+            ? <img src={store.logo} alt={`${store.name} logo`} className="size-10 shrink-0 rounded-lg bg-card object-contain" onError={() => setLogoFailed(true)} />
+            : <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary font-display text-sm font-bold text-primary-foreground">
+                {(store.name || "A").charAt(0).toUpperCase()}
+              </div>}
           <div className="min-w-0 leading-tight">
             <div className="truncate font-display text-sm font-semibold sm:text-base">{store.name}</div>
             <div className="text-[10px] text-shell-muted">{t(labelKey)}</div>
