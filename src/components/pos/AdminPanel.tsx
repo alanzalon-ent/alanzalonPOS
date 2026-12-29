@@ -65,6 +65,7 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
 function StoreForm() {
   const { t } = useT();
   const store = usePos((s) => s.store);
+  const settings = usePos((s) => s.settings);
   const { business } = useCloudPos();
   const [draft, setDraft] = useState(store);
   const [saved, setSaved] = useState(false);
@@ -74,11 +75,13 @@ function StoreForm() {
   const fields = [["name", "storeName"], ["owner", "ownerName"], ["address", "address"], ["contact", "contactNumber"], ["instagram", "instagram"]] as const;
 
   // Logo changes persist immediately through the shared store (and thus the
-  // cloud-sync commit), without saving other unsaved draft edits.
+  // cloud-sync commit), without saving other unsaved draft edits. Uploading
+  // also turns ON "Use uploaded logo as app logo" (pos.applyStoreLogo), so
+  // the new logo brands the app right away with no extra Settings step.
   function applyLogo(logo: string) {
     setDraft((prev) => ({ ...prev, logo }));
     setLogoFailed(false);
-    pos.updateStore({ ...store, logo });
+    pos.applyStoreLogo(logo);
   }
 
   async function handleLogoFile(file: File | undefined) {
@@ -106,7 +109,7 @@ function StoreForm() {
     }
   }
 
-  return <form onSubmit={(e) => { e.preventDefault(); pos.updateStore({ ...draft, name: draft.name.trim() }); setSaved(true); }} className="space-y-5">
+  return <form onSubmit={(e) => { e.preventDefault(); pos.updateStore({ ...draft, logo: getPosState().store.logo, name: draft.name.trim() }); setSaved(true); }} className="space-y-5">
     <div className="space-y-2">
       <span className="text-sm font-medium">{t("logo")}</span>
       <div className="flex flex-wrap items-center gap-4">
@@ -124,6 +127,13 @@ function StoreForm() {
         </div>
         <input ref={logoInputRef} type="file" accept="image/*" className="hidden" aria-label={t("uploadLogo")} onChange={(e) => void handleLogoFile(e.target.files?.[0])} />
       </div>
+    </div>
+    <div className="flex items-center justify-between gap-4 border-y py-4">
+      <div>
+        <label htmlFor="store-logo-as-app-logo-store" className="text-sm font-medium">{t("useStoreLogoAsAppLogo")}</label>
+        <p className="mt-0.5 text-xs text-muted-foreground">{t("useStoreLogoAsAppLogoHint")}</p>
+      </div>
+      <Switch id="store-logo-as-app-logo-store" checked={settings.useStoreLogoAsAppLogo === true} onCheckedChange={(v) => pos.setUseStoreLogoAsAppLogo(v)} />
     </div>
     <div className="grid gap-4 sm:grid-cols-2">{fields.map(([key, label]) => <label key={key} className="space-y-2 text-sm font-medium"><span>{t(label)}</span><Input dir="auto" required={key === "name"} value={draft[key]} onChange={(e) => { setDraft({ ...draft, [key]: e.target.value }); setSaved(false); }} maxLength={200} type={key === "contact" ? "tel" : "text"} /></label>)}</div>
     <div className="flex items-center gap-3"><Button type="submit" disabled={!draft.name.trim() || uploadingLogo}><Save />{t("saveStore")}</Button>{saved && <span role="status" className="text-sm text-success">{t("saved")}</span>}</div>
@@ -193,7 +203,7 @@ function SettingsForm() {
     const cleanReqs = requests.map((r) => ({ ...r, label: r.label.trim(), price: Number(r.price) }));
     if (cleanReqs.some((r) => !r.label || !Number.isFinite(r.price) || r.price < 0) || new Set(cleanReqs.map((r) => r.label.toLowerCase())).size !== cleanReqs.length) { setError(t("requestPresetError")); return; }
     const { stations: _stations, ...draftWithoutStations } = draft;
-    pos.updateSettings({ ...draftWithoutStations, paymentOptions: options, vatRate: parsedVat / 100, specialRequests: cleanReqs });
+    pos.updateSettings({ ...draftWithoutStations, useStoreLogoAsAppLogo: getPosState().settings.useStoreLogoAsAppLogo === true, paymentOptions: options, vatRate: parsedVat / 100, specialRequests: cleanReqs });
     setSaved(true); setError("");
   }
   return <form className="max-w-lg space-y-6" onSubmit={submit}>
@@ -203,7 +213,7 @@ function SettingsForm() {
         <label htmlFor="store-logo-as-app-logo" className="text-sm font-medium">{t("useStoreLogoAsAppLogo")}</label>
         <p className="mt-0.5 text-xs text-muted-foreground">{t("useStoreLogoAsAppLogoHint")}</p>
       </div>
-      <Switch id="store-logo-as-app-logo" checked={draft.useStoreLogoAsAppLogo === true} onCheckedChange={(useStoreLogoAsAppLogo) => { setDraft({ ...draft, useStoreLogoAsAppLogo }); setSaved(false); }} />
+      <Switch id="store-logo-as-app-logo" checked={draft.useStoreLogoAsAppLogo === true} onCheckedChange={(useStoreLogoAsAppLogo) => { setDraft({ ...draft, useStoreLogoAsAppLogo }); pos.setUseStoreLogoAsAppLogo(useStoreLogoAsAppLogo); }} />
     </div>
     <label className="block space-y-2 text-sm font-medium">{t("currency")}<Select dir={dir} value={draft.currency} onValueChange={(currency: Currency) => { setDraft({ ...draft, currency }); setSaved(false); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="PHP">PHP / ₱</SelectItem><SelectItem value="USD">USD / $</SelectItem><SelectItem value="SAR">SAR / ﷼</SelectItem></SelectContent></Select></label>
     <div className="space-y-2 border-b pb-4">

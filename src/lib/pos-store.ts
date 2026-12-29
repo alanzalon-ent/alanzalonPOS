@@ -465,6 +465,26 @@ export const pos = {
     };
     set({ settings: merged, discountOn: merged.itemDiscounts && state.discountOn });
   },
+  /** Toggle applies immediately (no Save step) and syncs via settings. */
+  setUseStoreLogoAsAppLogo(enabled: boolean) {
+    if ((state.settings.useStoreLogoAsAppLogo === true) === enabled) return;
+    set({ settings: { ...state.settings, useStoreLogoAsAppLogo: enabled } });
+  },
+  /**
+   * Apply an uploaded store logo. Uploading is the owner's signal that
+   * this logo should brand the app, so a non-empty logo also turns the
+   * "Use uploaded logo as app logo" toggle ON in the same atomic change
+   * (one cloud settings patch carries logo + toggle together). Removing
+   * the logo leaves the toggle as-is; the bundled default shows again.
+   */
+  applyStoreLogo(logo: string) {
+    set({
+      store: { ...state.store, logo },
+      settings: logo.trim()
+        ? { ...state.settings, useStoreLogoAsAppLogo: true }
+        : state.settings,
+    });
+  },
   /** Replace the whole station list (Admin -> Stations). Synced via settings. */
   setStations(stations: StationConfig[]) {
     set({ settings: { ...state.settings, stations: normalizeStations(stations) ?? [] } });

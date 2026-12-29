@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { appLogoSrc, DEFAULT_APP_LOGO, parsePosSnapshot } from "./pos-store";
-import { cloudRowsToSnapshot, settingsToCloud } from "./cloud-pos-data";
+import { appLogoSrc, DEFAULT_APP_LOGO, emptyPosState, getPosState, parsePosSnapshot, pos, replacePosState } from "./pos-store";
+import { buildCloudPatch, cloudRowsToSnapshot, settingsToCloud } from "./cloud-pos-data";
 
 const uploaded = "https://example.supabase.co/storage/v1/object/public/store-assets/b/logo.png";
 
@@ -50,5 +50,27 @@ describe("app logo branding selection", () => {
     expect(snapshot.settings?.useStoreLogoAsAppLogo).toBe(true);
     expect(snapshot.store?.logo).toBe(uploaded);
     expect(appLogoSrc(snapshot.settings, snapshot.store)).toBe(uploaded);
+  });
+  it("uploading a logo auto-enables the toggle in one atomic change", () => {
+    replacePosState(emptyPosState());
+    expect(getPosState().settings.useStoreLogoAsAppLogo).toBe(false);
+    const before = getPosState();
+    pos.applyStoreLogo(uploaded);
+    const after = getPosState();
+    expect(after.store.logo).toBe(uploaded);
+    expect(after.settings.useStoreLogoAsAppLogo).toBe(true);
+    expect(appLogoSrc(after.settings, after.store)).toBe(uploaded);
+    // One cloud settings patch carries logo + toggle together.
+    const patch = buildCloudPatch(before, after);
+    const details = (patch.settings as Record<string, unknown>)["store_details"] as Record<string, unknown>;
+    expect(details["logo"]).toBe(uploaded);
+    expect(details["useStoreLogoAsAppLogo"]).toBe(true);
+    // Toggle OFF immediately reverts branding to the default.
+    pos.setUseStoreLogoAsAppLogo(false);
+    expect(appLogoSrc(getPosState().settings, getPosState().store)).toBe(DEFAULT_APP_LOGO);
+    // Removing the logo also reverts to the default.
+    pos.setUseStoreLogoAsAppLogo(true);
+    pos.applyStoreLogo("");
+    expect(appLogoSrc(getPosState().settings, getPosState().store)).toBe(DEFAULT_APP_LOGO);
   });
 });
