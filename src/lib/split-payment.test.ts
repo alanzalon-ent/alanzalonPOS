@@ -13,7 +13,7 @@ describe("multi-payment (Cash + Card split)", () => {
     let store = await freshStore();
     const coffee = store.seedProducts[0]; // 120 -> with 12% VAT = 134.40
     if (!coffee) throw new Error("Missing seed product");
-    store.pos.hydrate();
+    store.pos.hydrate(); store.pos.openShift("Test Cashier", 100);
     store.pos.add(coffee);
     store.pos.setOrderType("Dine In");
 
@@ -41,7 +41,7 @@ describe("multi-payment (Cash + Card split)", () => {
     const { pos, seedProducts } = await freshStore();
     const coffee = seedProducts[0];
     if (!coffee) throw new Error("Missing seed product");
-    pos.hydrate();
+    pos.hydrate(); pos.openShift("Test Cashier", 100);
     pos.add(coffee);
     pos.setOrderType("Take Out");
 
@@ -69,7 +69,7 @@ describe("multi-payment (Cash + Card split)", () => {
     const { pos, seedProducts, paymentsByMethod } = await freshStore();
     const coffee = seedProducts[0];
     if (!coffee) throw new Error("Missing seed product");
-    pos.hydrate();
+    pos.hydrate(); pos.openShift("Test Cashier", 100);
     pos.updateSettings({ itemDiscounts: true, currency: "SAR", paymentOptions: ["Cash", "Card"], vatRate: 0.15 });
     pos.add(coffee); // 120 * 1.15 = 138.00 SAR
     pos.setOrderType("Dine In");

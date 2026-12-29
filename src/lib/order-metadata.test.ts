@@ -12,7 +12,7 @@ describe("order metadata", () => {
     const { pos, seedProducts } = await freshStore();
     const product = seedProducts[0];
     if (!product) throw new Error("Missing product");
-    pos.hydrate(); pos.add(product);
+    pos.hydrate(); pos.openShift("Test Cashier", 100); pos.add(product);
     expect(() => pos.checkout("Card", 0)).toThrow("Select an order type");
     const saved = JSON.parse(localStorage.getItem("alanzalon-pos-v2") ?? "{}");
     expect(saved.orderType).toBeNull();
@@ -24,7 +24,7 @@ describe("order metadata", () => {
     const { pos, seedProducts } = await freshStore();
     const product = seedProducts[0];
     if (!product) throw new Error("Missing product");
-    pos.add(product); pos.setOrderType(type);
+    pos.openShift("Test Cashier", 100); pos.add(product); pos.setOrderType(type);
     const order = pos.checkout("Cash", 200);
     expect(order.orderType).toBe(type);
     expect(order.pagerNumber).toBeUndefined();
@@ -38,7 +38,7 @@ describe("order metadata", () => {
     let store = await freshStore();
     const first = store.seedProducts[0], second = store.seedProducts[1];
     if (!first || !second) throw new Error("Missing products");
-    store.pos.hydrate(); store.pos.add(first); store.pos.add(second);
+    store.pos.hydrate(); store.pos.openShift("Test Cashier", 100); store.pos.add(first); store.pos.add(second);
     store.pos.setOrderType("Take Out"); store.pos.setPagerNumber("27");
     store.pos.setItemNote(first.id, "Less ice"); store.pos.setItemNote(second.id, "No sugar");
     store.pos.hold();
@@ -62,7 +62,7 @@ describe("order metadata", () => {
     let store = await freshStore();
     const product = store.seedProducts[0];
     if (!product) throw new Error("Missing product");
-    store.pos.hydrate(); store.pos.add(product); store.pos.setOrderType("Dine In");
+    store.pos.hydrate(); store.pos.openShift("Test Cashier", 100); store.pos.add(product); store.pos.setOrderType("Dine In");
     const order = store.pos.checkout("Card", 0);
     const saved = JSON.parse(localStorage.getItem("alanzalon-pos-v2") ?? "{}");
     delete saved.orderType; delete saved.pagerNumber; delete saved.orders[0].orderType;
@@ -81,7 +81,7 @@ describe("order metadata", () => {
     const { pos, seedProducts } = await freshStore();
     const product = seedProducts[0];
     if (!product) throw new Error("Missing product");
-    pos.hydrate(); pos.add(product); pos.setOrderType("Delivery"); pos.setPagerNumber("8"); pos.setItemNote(product.id, "Oat milk");
+    pos.hydrate(); pos.openShift("Test Cashier", 100); pos.add(product); pos.setOrderType("Delivery"); pos.setPagerNumber("8"); pos.setItemNote(product.id, "Oat milk");
     pos.clear(); pos.add(product); pos.setOrderType("Dine In");
     const order = pos.checkout("Card", 0);
     expect(order.pagerNumber).toBeUndefined(); expect(order.lines[0]?.note).toBeUndefined();

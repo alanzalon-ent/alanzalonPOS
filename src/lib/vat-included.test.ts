@@ -53,6 +53,7 @@ describe("VAT included (menu price is final)", () => {
 
 describe("checkout records the VAT mode on the order", () => {
   it("included mode + split payment sums to the menu total", () => {
+    pos.openShift("Test Cashier", 100);
     pos.updateSettings({ itemDiscounts: true, currency: "SAR", paymentOptions: ["Cash", "Card"], vatRate: 0.15, vatIncluded: true });
     pos.clear(); pos.setOrderType("Dine In");
     pos.add({ ...product, price: 21, stock: 10 });

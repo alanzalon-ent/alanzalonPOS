@@ -603,6 +603,7 @@ export const pos = {
     set({ cart: h.lines.flatMap((l) => { const product = state.products.find((p) => p.id === l.product.id); return product && product.stock > 0 ? [{ ...l, product, qty: Math.min(l.qty, product.stock) }] : []; }), orderType: isOrderType(h.orderType) ? h.orderType : null, pagerNumber: h.pagerNumber ?? "", held: state.held.filter((x) => x.id !== id) });
   },
   checkout(method: PaymentMethod, tendered: number, payments?: PaymentSplit[]): Order {
+    if (!state.activeShift) throw new Error("Open a shift before taking orders.");
     if (!isOrderType(state.orderType)) throw new Error("Select an order type before checkout.");
     const vatRate = getVatRate();
     const vatIncluded = getVatIncluded();
@@ -633,6 +634,7 @@ export const pos = {
     return order;
   },
   sendToKitchen(): Order {
+    if (!state.activeShift) throw new Error("Open a shift before taking orders.");
     if (!state.cart.length) throw new Error("Add items before sending to kitchen.");
     if (!isOrderType(state.orderType)) throw new Error("Select an order type before sending to kitchen.");
     const vatRate = getVatRate();
@@ -648,6 +650,7 @@ export const pos = {
       orderType: state.orderType, ...(state.pagerNumber.trim() ? { pagerNumber: state.pagerNumber.trim() } : {}),
       subtotal: t.subtotal, discount: t.discount, tax: t.tax, taxRate: vatRate, taxIncluded: vatIncluded, total: t.total,
       method: "Unpaid", tendered: 0, change: 0, paymentStatus: "Unpaid",
+      ...(state.activeShift ? { shiftId: state.activeShift.id } : {}),
       status: "Pending", createdAt: Date.now(), currency: state.settings.currency,
     };
     const sold = new Map(state.cart.map((l) => [l.product.id, l.qty]));
@@ -659,6 +662,7 @@ export const pos = {
     return order;
   },
   settleOrder(id: string, method: PaymentMethod, tendered: number, payments?: PaymentSplit[]): Order {
+    if (!state.activeShift) throw new Error("Open a shift before taking orders.");
     const target = state.orders.find((o) => o.id === id);
     if (!target || target.paymentStatus !== "Unpaid") throw new Error("Order not found or already paid.");
     const split = payments && payments.length > 0 ? normalizeSplitPayments(target.total, payments) : null;

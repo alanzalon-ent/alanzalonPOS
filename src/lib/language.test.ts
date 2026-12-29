@@ -49,7 +49,7 @@ describe("device language", () => {
       const store = await freshStore();
       const product = store.seedProducts[0];
       if (!product) throw new Error("Missing product");
-      store.pos.hydrate(); store.pos.setLanguage(language);
+      store.pos.hydrate(); store.pos.openShift("Test Cashier", 100); store.pos.setLanguage(language);
       store.pos.add(product); store.pos.setOrderType("Delivery");
       const order = store.pos.checkout("Cash", 200);
       orders.push(order);

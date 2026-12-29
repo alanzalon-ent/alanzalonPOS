@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Search, Minus, Plus, Trash2, PauseCircle, XCircle, ShoppingBag, ChefHat, SlidersHorizontal } from "lucide-react";
+import { Search, Minus, Plus, Trash2, PauseCircle, XCircle, ShoppingBag, ChefHat, SlidersHorizontal, Lock } from "lucide-react";
 import { TopNav } from "@/components/pos/TopNav";
 import { CheckoutModal } from "@/components/pos/CheckoutModal";
+import { OpenShiftForm } from "@/components/pos/ShiftModal";
 import { SpecialRequestModal } from "@/components/pos/SpecialRequestModal";
 import { computeTotals, getVatIncluded, getVatRate, isUnpaidOrder, lineUnitPrice, peso, pos, usePos, ORDER_TYPES, type Category, type Order } from "@/lib/pos-store";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,7 @@ function Cashier() {
   const settings = usePos((s) => s.settings);
   const orderType = usePos((s) => s.orderType);
   const pagerNumber = usePos((s) => s.pagerNumber);
+  const activeShift = usePos((s) => s.activeShift);
   const [cat, setCat] = useState<(typeof cats)[number]>("All");
   const [q, setQ] = useState("");
   const [charging, setCharging] = useState(false);
@@ -61,6 +63,18 @@ function Cashier() {
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-background">
       <TopNav />
+      {!activeShift ? (
+        <main className="grid min-h-0 flex-1 place-items-center overflow-y-auto p-4">
+          <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-card sm:p-8">
+            <div className="mb-5 text-center">
+              <Lock className="mx-auto size-12 text-primary" />
+              <h2 className="mt-3 font-display text-2xl font-bold">{tr("shiftClosed")}</h2>
+              <p className="mt-1.5 text-sm text-muted-foreground">{tr("shiftClosedHint")}</p>
+            </div>
+            <OpenShiftForm />
+          </div>
+        </main>
+      ) : (
       <main className="flex min-h-0 flex-1 flex-col overflow-hidden md:flex-row">
         <section className="min-h-0 min-w-0 flex-1 overflow-y-auto p-3 sm:p-4 md:basis-[62%] md:p-5 xl:basis-[68%]">
           <div className="relative">
@@ -193,7 +207,7 @@ function Cashier() {
               <button disabled={!cart.length} onClick={pos.hold} className="flex min-h-12 items-center justify-center gap-1 rounded-xl border bg-card px-1 py-2 font-semibold disabled:opacity-40"><PauseCircle className="size-4 shrink-0" />{tr("hold")}</button>
               <button disabled={!cart.length} onClick={pos.clear} className="flex min-h-12 items-center justify-center gap-1 rounded-xl border bg-card px-1 py-2 font-semibold text-destructive disabled:opacity-40"><XCircle className="size-4 shrink-0" />{tr("cancel")}</button>
               <Button type="button" variant="outline" disabled={!cart.length || !orderType}
-                onClick={() => { const order = pos.sendToKitchen(); setKitchenBanner(tr("sentUnpaid", { n: order.number })); }}
+                onClick={() => { try { const order = pos.sendToKitchen(); setKitchenBanner(tr("sentUnpaid", { n: order.number })); } catch (e) { setKitchenBanner(e instanceof Error ? e.message : tr("shiftClosedHint")); } }}
                 className="h-auto min-h-12 gap-1 whitespace-normal rounded-xl border-2 border-warning bg-warning/15 px-1 py-2 text-xs font-bold leading-tight text-foreground transition hover:bg-warning/25 disabled:opacity-40">
                 <ChefHat className="size-4 shrink-0" />{tr("sendToKitchen")}
               </Button>
@@ -205,6 +219,7 @@ function Cashier() {
           </div>
         </aside>
       </main>
+      )}
       {charging && <CheckoutModal total={t.total} onClose={() => setCharging(false)} />}
       {settlingOrder && <CheckoutModal orderToSettle={settlingOrder} onClose={() => setSettlingOrder(null)} />}
       {editingLine && <SpecialRequestModal line={editingLine} onClose={() => setEditingItemId(null)} />}

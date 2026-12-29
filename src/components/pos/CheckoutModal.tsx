@@ -32,6 +32,7 @@ export function CheckoutModal({ total, orderToSettle, onClose }: { total?: numbe
   const [cardShare, setCardShare] = useState("");
   const [splitCashTendered, setSplitCashTendered] = useState("");
   const [receipt, setReceipt] = useState<Order | null>(null);
+  const [payError, setPayError] = useState("");
   const cash = parseFloat(tendered) || 0;
   const change = cash - amount;
   const isSplit = method === SPLIT_CASH_CARD;
@@ -76,6 +77,9 @@ export function CheckoutModal({ total, orderToSettle, onClose }: { total?: numbe
     }
   };
   const confirm = () => {
+    try { confirmPayment(); } catch (e) { setPayError(e instanceof Error ? e.message : t("shiftClosedHint")); }
+  };
+  const confirmPayment = () => {
     if (isSplit && cashOption && cardOption) {
       const payments: PaymentSplit[] = [
         { method: cashOption, amount: cashPart, tendered: splitTenderedValue, change: Math.max(0, splitChange) },
@@ -198,6 +202,7 @@ export function CheckoutModal({ total, orderToSettle, onClose }: { total?: numbe
                 {t("payment", { m: tv(method) })}
               </p>
             )}
+            {payError && <p role="alert" className="mt-4 rounded-xl bg-destructive/10 px-4 py-3 text-sm font-semibold text-destructive">{payError}</p>}
             <Button disabled={!canPay} onClick={confirm}
               className="mt-5 h-auto w-full bg-success py-4 text-lg font-bold text-success-foreground shadow-charge hover:bg-success/90">
               {t("confirmPayment")}

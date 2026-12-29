@@ -124,4 +124,44 @@ describe("shift and cash drawer management", () => {
     expect(opened.openingFloat).toBe(0);
     expect(opened.currency).toBe("SAR");
   });
+  it("blocks orders until a shift is opened with opening cash, and closing re-blocks", async () => {
+    const { pos, seedProducts, computeShiftSummary } = await freshStore();
+    const coffee = seedProducts[0];
+    if (!coffee) throw new Error("Missing seed product");
+    pos.hydrate();
+    pos.updateSettings({ itemDiscounts: true, currency: "SAR", paymentOptions: ["Cash", "Card"], vatRate: 0.15 });
+    pos.add(coffee);
+    pos.setOrderType("Dine In");
+
+    // No open shift: paid checkout and advance (unpaid) orders are blocked.
+    expect(() => pos.checkout("Cash", 200)).toThrow("Open a shift before taking orders");
+    expect(() => pos.sendToKitchen()).toThrow("Open a shift before taking orders");
+
+    // Opening records the counted opening cash (0 allowed when entered).
+    const shift = pos.openShift("Sara", 250);
+    expect(shift.openingFloat).toBe(250);
+    const unpaid = pos.sendToKitchen();
+    expect(unpaid.shiftId).toBe(shift.id);
+    pos.add(coffee);
+    pos.setOrderType("Dine In");
+    const paid = pos.checkout("Cash", 200);
+    expect(paid.shiftId).toBe(shift.id);
+    // Expected drawer cash includes the opening amount: 250 + 138 cash sale.
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+    expect(computeShiftSummary(saved.activeShift, saved.orders).expectedCash).toBe(388);
+
+    // Closing the shift re-blocks ordering and settling.
+    pos.closeShift(388);
+    pos.add(coffee);
+    pos.setOrderType("Dine In");
+    expect(() => pos.checkout("Cash", 200)).toThrow("Open a shift before taking orders");
+    expect(() => pos.sendToKitchen()).toThrow("Open a shift before taking orders");
+    expect(() => pos.settleOrder(unpaid.id, "Cash", 200)).toThrow("Open a shift before taking orders");
+
+    // A new shift with an explicitly entered 0 opening amount unblocks.
+    const reopened = pos.openShift("Sara", 0);
+    expect(reopened.openingFloat).toBe(0);
+    expect(pos.settleOrder(unpaid.id, "Cash", 200).shiftId).toBe(reopened.id);
+  });
+
 });

@@ -13,7 +13,7 @@ describe("SAR currency and configurable VAT", () => {
     let store = await freshStore();
     const coffee = store.seedProducts[0];
     if (!coffee) throw new Error("Missing seed product");
-    store.pos.hydrate();
+    store.pos.hydrate(); store.pos.openShift("Test Cashier", 100);
     store.pos.add(coffee); store.pos.setOrderType("Dine In");
     const phpOrder = store.pos.checkout("Cash", 200);
     expect(phpOrder.currency).toBe("PHP");
@@ -43,7 +43,7 @@ describe("special request presets and add-on pricing", () => {
     let store = await freshStore();
     const coffee = store.seedProducts[0];
     if (!coffee) throw new Error("Missing seed product");
-    store.pos.hydrate();
+    store.pos.hydrate(); store.pos.openShift("Test Cashier", 100);
     const presets = [
       { id: "less-ice", label: "Less Ice", price: 0 },
       { id: "oat-milk", label: "Oat Milk", price: 5 },
@@ -76,7 +76,7 @@ describe("advance ordering (send to kitchen unpaid) and settlement", () => {
     const { pos, salesForDate, seedProducts } = await freshStore();
     const coffee = seedProducts[0];
     if (!coffee) throw new Error("Missing seed product");
-    pos.hydrate(); pos.add(coffee);
+    pos.hydrate(); pos.openShift("Test Cashier", 100); pos.add(coffee);
     expect(() => pos.sendToKitchen()).toThrow("Select an order type");
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}").products[0].stock).toBe(48);
 

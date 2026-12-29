@@ -21,6 +21,7 @@ describe("administration and reporting", () => {
   });
   it("uses configured payment options for paid orders", () => {
     pos.updateSettings({ itemDiscounts: true, currency: "PHP", paymentOptions: ["Cash", "GCash", "Card"] });
+    pos.openShift("Test Cashier", 100);
     pos.clear(); pos.setOrderType("Dine In"); pos.add(product);
     expect(pos.checkout("GCash", 0).method).toBe("GCash");
   });

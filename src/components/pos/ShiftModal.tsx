@@ -10,14 +10,8 @@ import { formatDiscrepancy, ShiftReportCard } from "./ShiftReportCard";
 export function ShiftModal({ onClose }: { onClose: () => void }) {
   const activeShift = usePos((s) => s.activeShift);
   const orders = usePos((s) => s.orders);
-  const staff = usePos((s) => s.staff);
   const store = usePos((s) => s.store);
-  const currency = usePos((s) => s.settings.currency);
   const { t, dir } = useT();
-
-  const [cashierName, setCashierName] = useState(staff[0]?.name ?? "");
-  const [openingFloat, setOpeningFloat] = useState("0");
-  const [openErr, setOpenErr] = useState("");
 
   const [moveType, setMoveType] = useState<CashMovementType>("out");
   const [moveAmount, setMoveAmount] = useState("");
@@ -45,16 +39,6 @@ export function ShiftModal({ onClose }: { onClose: () => void }) {
       document.title = prev;
       setPrinting(false);
     }));
-  }
-
-  function handleOpenShift(e: React.FormEvent) {
-    e.preventDefault();
-    const name = cashierName.trim();
-    const floatVal = Number(openingFloat);
-    if (!name) { setOpenErr(t("shiftNameRequired")); return; }
-    if (openingFloat.trim() === "" || !Number.isFinite(floatVal) || floatVal < 0) { setOpenErr(t("shiftFloatInvalid")); return; }
-    setOpenErr("");
-    pos.openShift(name, floatVal);
   }
 
   function handleRecordMovement(e: React.FormEvent) {
@@ -99,30 +83,7 @@ export function ShiftModal({ onClose }: { onClose: () => void }) {
               </div>
             </div>
           ) : !activeShift ? (
-            <form onSubmit={handleOpenShift} className="space-y-4">
-              <div>
-                <label htmlFor="shift-cashier" className="mb-1.5 block text-sm font-medium">{t("cashierOnDuty")}</label>
-                <Input id="shift-cashier" value={cashierName} onChange={(e) => setCashierName(e.target.value)} placeholder={t("cashierName")} />
-                {staff.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {staff.map((person) => (
-                      <Button key={person.id} type="button" size="sm" variant={cashierName === person.name ? "default" : "secondary"} onClick={() => setCashierName(person.name)}>
-                        {person.name}
-                      </Button>
-                    ))}
-                  </div>
-                )}
-              </div>
-              <div>
-                <label htmlFor="shift-float" className="mb-1.5 block text-sm font-medium">{t("openingFloat")} ({currency})</label>
-                <Input id="shift-float" type="number" min="0" step="0.01" value={openingFloat} onChange={(e) => setOpeningFloat(e.target.value)} className="tabular" />
-              </div>
-              {openErr && <p role="alert" className="text-sm text-destructive">{openErr}</p>}
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={onClose}>{t("close")}</Button>
-                <Button type="submit">{t("startShift")}</Button>
-              </div>
-            </form>
+            <OpenShiftForm onCancel={onClose} />
           ) : liveSummary && (
             <>
               <ShiftReportCard shift={activeShift} summary={liveSummary} printing={printing} />
@@ -175,5 +136,57 @@ export function ShiftModal({ onClose }: { onClose: () => void }) {
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+/**
+ * Open-shift form: cashier name + opening cash in the drawer. The amount
+ * must be typed explicitly (enter 0 for an empty drawer) — there is no
+ * pre-filled default, so opening a shift always records a counted amount.
+ * Used by the Shift dialog and by the Cashier shift gate screen.
+ */
+export function OpenShiftForm({ onCancel }: { onCancel?: () => void }) {
+  const staff = usePos((s) => s.staff);
+  const currency = usePos((s) => s.settings.currency);
+  const { t } = useT();
+  const [cashierName, setCashierName] = useState(staff[0]?.name ?? "");
+  const [openingFloat, setOpeningFloat] = useState("");
+  const [openErr, setOpenErr] = useState("");
+
+  function handleOpenShift(e: React.FormEvent) {
+    e.preventDefault();
+    const name = cashierName.trim();
+    const floatVal = Number(openingFloat);
+    if (!name) { setOpenErr(t("shiftNameRequired")); return; }
+    if (openingFloat.trim() === "" || !Number.isFinite(floatVal) || floatVal < 0) { setOpenErr(t("shiftFloatInvalid")); return; }
+    setOpenErr("");
+    pos.openShift(name, floatVal);
+  }
+
+  return (
+    <form onSubmit={handleOpenShift} className="space-y-4">
+      <div>
+        <label htmlFor="shift-cashier" className="mb-1.5 block text-sm font-medium">{t("cashierOnDuty")}</label>
+        <Input id="shift-cashier" value={cashierName} onChange={(e) => setCashierName(e.target.value)} placeholder={t("cashierName")} />
+        {staff.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {staff.map((person) => (
+              <Button key={person.id} type="button" size="sm" variant={cashierName === person.name ? "default" : "secondary"} onClick={() => setCashierName(person.name)}>
+                {person.name}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div>
+        <label htmlFor="shift-float" className="mb-1.5 block text-sm font-medium">{t("openingFloat")} ({currency})</label>
+        <Input id="shift-float" type="number" min="0" step="0.01" inputMode="decimal" placeholder="0.00" value={openingFloat} onChange={(e) => setOpeningFloat(e.target.value)} className="tabular" />
+        <p className="mt-1.5 text-xs text-muted-foreground">{t("openingCashHint")}</p>
+      </div>
+      {openErr && <p role="alert" className="text-sm text-destructive">{openErr}</p>}
+      <div className="flex justify-end gap-2 pt-2">
+        {onCancel && <Button type="button" variant="outline" onClick={onCancel}>{t("close")}</Button>}
+        <Button type="submit" className="min-h-12 px-6 text-base font-bold">{t("startShift")}</Button>
+      </div>
+    </form>
   );
 }
