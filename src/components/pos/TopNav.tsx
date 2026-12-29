@@ -12,7 +12,7 @@ import { pos, usePos } from "@/lib/pos-store";
 import { useCloudPos } from "./CloudPosProvider";
 
 // Cashier Display is the main device. No display tabs in the header:
-// switching displays goes through ⋯ → Switch device (role-gated picker),
+// switching displays goes through ⋯ → Station (role-gated picker),
 // and Inventory lives in the ⋯ menu too, so the main screen stays clean.
 export function TopNav() {
   const navigate = useNavigate();
@@ -29,11 +29,11 @@ export function TopNav() {
   const connected = usePos((s) => s.connected);
   return (
     <header className="sticky top-0 z-30 bg-shell text-shell-foreground">
-      <div className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 md:px-5 md:py-3">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          {store.logo && !logoFailed ? <img src={store.logo} alt={`${store.name} logo`} className="size-10 shrink-0 rounded-lg bg-card object-contain" onError={() => setLogoFailed(true)} /> : <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary font-display text-sm font-bold text-primary-foreground">{store.name.charAt(0).toUpperCase()}</div>}
+          {store.logo && !logoFailed ? <img src={store.logo} alt={`${store.name} logo`} className="size-10 shrink-0 rounded-lg bg-card object-contain md:size-12" onError={() => setLogoFailed(true)} /> : <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary md:size-12 font-display text-sm font-bold text-primary-foreground">{store.name.charAt(0).toUpperCase()}</div>}
           <div className="min-w-0 leading-tight">
-            <div className="truncate font-display text-sm font-semibold sm:text-base">{store.name}</div>
+            <div className="truncate font-display text-sm font-semibold sm:text-base md:text-lg">{store.name}</div>
             <div className="mt-1 text-[10px] text-shell-muted">{t("by")} <bdi className="font-semibold text-shell-foreground">Alanzalon Enterprise</bdi></div>
             <Button variant="ghost" size="sm" onClick={() => pos.setConnected(!connected)} className="mt-0.5 h-auto justify-start gap-1.5 p-0 text-xs text-shell-muted hover:bg-transparent hover:text-shell-foreground" title={t("toggleConnection")}>
               <span className={`size-2 rounded-full ${connected ? "bg-success animate-pulse" : "bg-destructive"}`} />
@@ -51,7 +51,7 @@ export function TopNav() {
               {activeShift && <span className="absolute end-1 top-1 size-2 rounded-full bg-success" />}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuContent align="end" className="w-64">
             <DropdownMenuItem onSelect={() => setPanel("shift")}>
               <Wallet />{activeShift ? t("shiftOpen") : t("openShift")}
               {activeShift && <span className="ms-auto size-2 rounded-full bg-success" />}

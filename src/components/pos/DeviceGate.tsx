@@ -28,7 +28,7 @@ const fixedDeviceMeta: Record<"cashier" | "customer", { label: TKey; desc: TKey;
 function Centered({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-8">
-      <div className="w-full max-w-2xl">{children}</div>
+      <div className="w-full max-w-2xl md:max-w-3xl">{children}</div>
     </div>
   );
 }
@@ -132,7 +132,7 @@ function BusinessSetup() {
   );
 }
 
-/** Shown after login (and via Switch device): pick this screen's role. */
+/** Shown after login (and via Station): pick this screen's role. */
 export function DevicePicker() {
   const navigate = useNavigate();
   const { t } = useT();
@@ -181,7 +181,7 @@ export function DevicePicker() {
           </div>
         )}
 
-        <div className="mt-6 grid gap-3 sm:grid-cols-2">
+        <div className="mt-6 grid gap-3 sm:grid-cols-2 md:gap-4">
           {allowed.map((device) => {
             const stationId = deviceStationId(device);
             const station = stationId ? stations.find((s) => s.id === stationId) : undefined;
@@ -199,7 +199,7 @@ export function DevicePicker() {
                 key={device}
                 type="button"
                 onClick={() => choose(device)}
-                className={`rounded-2xl border p-5 text-start transition hover:border-primary hover:bg-accent ${
+                className={`min-h-28 rounded-2xl border p-5 text-start md:p-6 transition hover:border-primary hover:bg-accent ${
                   current === device ? "border-primary bg-accent" : ""
                 }`}
               >

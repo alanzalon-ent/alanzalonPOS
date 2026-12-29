@@ -18,12 +18,12 @@ const clock = (at: number) =>
  * bottom and cards never grow unevenly (e.g. a pager line).
  */
 const ticketCardClass =
-  "flex h-[400px] w-full flex-col items-stretch justify-start rounded-xl bg-card p-4 text-start shadow-card sm:h-[440px] xl:h-[460px]";
+  "flex h-[400px] w-full flex-col items-stretch justify-start rounded-xl bg-card p-4 text-start shadow-card sm:h-[440px] md:h-[460px] md:p-5 xl:h-[480px]";
 
 function TicketLines({ lines }: { lines: OrderLine[] }) {
   const { t } = useT();
   return (
-    <ul className="mt-2 space-y-2 text-sm">
+    <ul className="mt-2 space-y-2.5 text-[15px] md:text-base">
       {lines.map((l, i) => (
         <li key={i}>
           <b>{l.qty}×</b> {l.name}
@@ -88,13 +88,13 @@ export function StationDisplay({ stationId }: { stationId: string }) {
   return (
     <div className="min-h-screen bg-shell">
       {stationId === "all" ? <TopNav /> : <DeviceHeader label={station && station !== "all" ? t("stationDisplay", { name: station.name }) : t("stationDisplay", { name: "" })} />}
-      <main className="p-4">
+      <main className="p-3 sm:p-4 md:p-5">
         {!station ? (
           <section className="rounded-2xl bg-shell-2 p-3">
             <p className="py-8 text-center text-sm text-shell-muted">{t("stationNotFound")}</p>
           </section>
         ) : (
-        <section className="rounded-2xl bg-shell-2 p-3">
+        <section className="rounded-2xl bg-shell-2 p-3 md:p-4">
           <h2 className="mb-3 flex items-center gap-2 px-1 font-display font-semibold text-shell-foreground">
             <span className={`size-2.5 rounded-full ${inHistory ? "bg-success" : "bg-warning"}`} />
             {inHistory ? t("history") : t("Pending")}
@@ -103,9 +103,8 @@ export function StationDisplay({ stationId }: { stationId: string }) {
             </span>
             <Button
               variant="secondary"
-              size="sm"
               onClick={() => setView(inHistory ? "rail" : "history")}
-              className="ms-auto gap-1.5"
+              className="ms-auto min-h-11 gap-1.5 px-4"
               aria-pressed={inHistory}
             >
               {inHistory ? <ArrowLeft className="rtl:rotate-180" /> : <HistoryIcon />}
@@ -115,12 +114,12 @@ export function StationDisplay({ stationId }: { stationId: string }) {
 
           {!inHistory ? (
             rail.length ? (
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid gap-3 sm:grid-cols-2 md:gap-4 lg:grid-cols-3 xl:grid-cols-4">
                 {rail.map(({ order: o, lines }) => (
                   <div key={o.id} className={`${ticketCardClass} animate-pop`}>
                     <div className="flex shrink-0 items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="font-display text-xl font-bold">#{o.number}</span>
+                        <span className="font-display text-xl font-bold md:text-2xl">#{o.number}</span>
                         {isUnpaidOrder(o) && (
                           <span className="rounded-full bg-destructive px-2 py-0.5 text-[11px] font-bold uppercase text-destructive-foreground">
                             {t("unpaid")}
@@ -140,7 +139,7 @@ export function StationDisplay({ stationId }: { stationId: string }) {
                     <Button
                       variant="ghost"
                       onClick={() => pos.markReady(o.id, stationId)}
-                      className="mt-3 flex h-auto w-full shrink-0 items-center justify-center rounded-lg bg-warning py-2 text-sm font-bold text-foreground transition active:scale-[.98]"
+                      className="mt-3 flex h-auto min-h-14 w-full shrink-0 items-center justify-center rounded-lg bg-warning py-3 text-base font-bold text-foreground transition active:scale-[.98]"
                     >
                       {t("markReady")}
                     </Button>
@@ -151,12 +150,12 @@ export function StationDisplay({ stationId }: { stationId: string }) {
               <p className="py-8 text-center text-sm text-shell-muted">{t("noOrders")}</p>
             )
           ) : history.length ? (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 md:gap-4 lg:grid-cols-3 xl:grid-cols-4">
               {history.map(({ order: o, lines, finishedAt }) => (
                 <div key={o.id} className={`${ticketCardClass} animate-pop`}>
                   <div className="flex shrink-0 items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="font-display text-xl font-bold">#{o.number}</span>
+                      <span className="font-display text-xl font-bold md:text-2xl">#{o.number}</span>
                       {isUnpaidOrder(o) && (
                         <span className="rounded-full bg-destructive px-2 py-0.5 text-[11px] font-bold uppercase text-destructive-foreground">
                           {t("unpaid")}
@@ -185,7 +184,7 @@ export function StationDisplay({ stationId }: { stationId: string }) {
                       pos.recallStationTicket(o.id, stationId);
                       setView("rail");
                     }}
-                    className="mt-3 flex h-auto w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-success py-2 text-sm font-bold text-foreground transition active:scale-[.98]"
+                    className="mt-3 flex h-auto min-h-14 w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-success py-3 text-base font-bold text-foreground transition active:scale-[.98]"
                   >
                     <Undo2 className="size-4 rtl:-scale-x-100" />
                     {t("recall")}

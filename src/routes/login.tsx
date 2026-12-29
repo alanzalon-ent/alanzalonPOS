@@ -56,7 +56,7 @@ function Login() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="w-full max-w-sm rounded-2xl border bg-card p-8 shadow-sm">
+      <div className="w-full max-w-sm rounded-2xl border bg-card p-8 md:max-w-md md:p-10 shadow-sm">
         <div className="mb-6 text-center">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-orange-500 text-xl font-bold text-white">
             A
@@ -97,7 +97,7 @@ function Login() {
           {error && <p className="text-sm text-destructive">{error}</p>}
           {notice && <p className="text-sm text-green-600">{notice}</p>}
 
-          <Button type="submit" className="w-full" disabled={busy || loading}>
+          <Button type="submit" className="min-h-12 w-full text-base" disabled={busy || loading}>
             {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
           </Button>
         </form>

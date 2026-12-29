@@ -13,7 +13,7 @@ import { usePos, validAdminPin } from "@/lib/pos-store";
 /**
  * Minimal header for station / Customer displays: store name and
  * device label only — no prices, admin, reports, settings or inventory.
- * Switch device and Log out are hidden behind the discreet ⋯ menu
+ * Station and Log out are hidden behind the discreet ⋯ menu
  * (same style as the Cashier header), and tapping ⋯ asks for the
  * Admin PIN first so staff/customers cannot easily leave the display.
  * The menu re-locks every time it closes.
@@ -35,15 +35,15 @@ export function DeviceHeader({ labelKey, label }: { labelKey?: TKey; label?: str
 
   return (
     <header className="sticky top-0 z-30 bg-shell text-shell-foreground">
-      <div className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 md:px-5 md:py-3">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           {store.logo && !logoFailed
-            ? <img src={store.logo} alt={`${store.name} logo`} className="size-10 shrink-0 rounded-lg bg-card object-contain" onError={() => setLogoFailed(true)} />
-            : <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary font-display text-sm font-bold text-primary-foreground">
+            ? <img src={store.logo} alt={`${store.name} logo`} className="size-10 shrink-0 rounded-lg bg-card object-contain md:size-12" onError={() => setLogoFailed(true)} />
+            : <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary md:size-12 font-display text-sm font-bold text-primary-foreground">
                 {(store.name || "A").charAt(0).toUpperCase()}
               </div>}
           <div className="min-w-0 leading-tight">
-            <div className="truncate font-display text-sm font-semibold sm:text-base">{store.name}</div>
+            <div className="truncate font-display text-sm font-semibold sm:text-base md:text-lg">{store.name}</div>
             <div className="text-[10px] text-shell-muted">{label ?? (labelKey ? t(labelKey) : "")}</div>
           </div>
         </div>
@@ -69,7 +69,7 @@ export function DeviceHeader({ labelKey, label }: { labelKey?: TKey; label?: str
                 <MoreVertical />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
+            <DropdownMenuContent align="end" className="w-64">
               <DropdownMenuItem onSelect={() => navigate({ to: "/device" })}>
                 <MonitorSmartphone />{t("switchDevice")}
               </DropdownMenuItem>
