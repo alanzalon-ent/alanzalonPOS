@@ -5,9 +5,9 @@ import { usePos, type Language } from "./pos-store";
 const en = {
   cashier: "Cashier", activeOrders: "Active Orders", customerDisplay: "Customer Display", inventory: "Inventory",
   cashierDisplay: "Cashier Display", barDisplay: "Bar Display", kitchenDisplay: "Kitchen Display",
-  stationDisplay: "{name} Display", stationNotFound: "This station no longer exists. Switch device to choose another display.",
+  stationDisplay: "{name} Display", stationNotFound: "This station no longer exists. Open Station to choose another display.",
   stationNoCategories: "No products On yet", stationProductsOn: "{n} products On",
-  chooseDevice: "Choose display device", switchDevice: "Switch device", logOut: "Log out",
+  chooseDevice: "Choose display device", switchDevice: "Station", logOut: "Log out",
   backToCashier: "Back to Cashier", mainDevice: "Main device — full admin access",
   barDeviceDesc: "Drinks queue for the barista", kitchenDeviceDesc: "Pastry & food queue",
   customerDeviceDesc: "Customer-facing order screen",
@@ -91,9 +91,9 @@ export type TKey = keyof typeof en;
 const ar: Record<TKey, string> = {
   cashier: "الكاشير", activeOrders: "الطلبات النشطة", customerDisplay: "شاشة العميل", inventory: "المخزون",
   cashierDisplay: "شاشة الكاشير", barDisplay: "شاشة البار", kitchenDisplay: "شاشة المطبخ",
-  stationDisplay: "شاشة {name}", stationNotFound: "لم تعد هذه المحطة موجودة. بدّل الجهاز لاختيار شاشة أخرى.",
+  stationDisplay: "شاشة {name}", stationNotFound: "لم تعد هذه المحطة موجودة. افتح المحطة لاختيار شاشة أخرى.",
   stationNoCategories: "لا توجد منتجات مفعّلة بعد", stationProductsOn: "{n} منتج مفعّل",
-  chooseDevice: "اختر جهاز العرض", switchDevice: "تبديل الجهاز", logOut: "تسجيل الخروج",
+  chooseDevice: "اختر جهاز العرض", switchDevice: "المحطة", logOut: "تسجيل الخروج",
   backToCashier: "العودة إلى الكاشير", mainDevice: "الجهاز الرئيسي — صلاحيات الإدارة الكاملة",
   barDeviceDesc: "قائمة المشروبات للباريستا", kitchenDeviceDesc: "قائمة المعجنات والطعام",
   customerDeviceDesc: "شاشة الطلب للعميل",
