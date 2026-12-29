@@ -17,6 +17,15 @@ const labelKey: Record<StationKind, TKey> = {
 const clock = (at: number) =>
   new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
+/**
+ * Every ticket card is the same size: one fixed, taller height at
+ * each breakpoint, whatever the content. The item list flexes and
+ * scrolls inside the card, so the action bar stays pinned at the
+ * bottom and cards never grow unevenly (e.g. a pager line).
+ */
+const ticketCardClass =
+  "flex h-[400px] w-full flex-col items-stretch justify-start rounded-xl bg-card p-4 text-start shadow-card sm:h-[440px] xl:h-[460px]";
+
 function TicketLines({ lines }: { lines: OrderLine[] }) {
   const { t } = useT();
   return (
@@ -104,15 +113,15 @@ export function StationDisplay({ station }: { station: StationKind }) {
 
           {!inHistory ? (
             rail.length ? (
-              <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {rail.map(({ order: o, lines }) => (
                   <Button
                     variant="ghost"
                     key={o.id}
                     onClick={() => pos.markReady(o.id, station)}
-                    className="block h-auto w-full animate-pop whitespace-normal rounded-xl bg-card p-4 text-start shadow-card transition active:scale-[.98]"
+                    className={`${ticketCardClass} animate-pop whitespace-normal transition active:scale-[.98]`}
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex shrink-0 items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="font-display text-xl font-bold">#{o.number}</span>
                         {isUnpaidOrder(o) && (
@@ -125,11 +134,13 @@ export function StationDisplay({ station }: { station: StationKind }) {
                         {t("min", { n: Math.max(0, Math.floor((now - o.createdAt) / 60000)) })}
                       </span>
                     </div>
-                    <div className="mt-2 border-b pb-2">
+                    <div className="mt-2 shrink-0 border-b pb-2">
                       <OrderMetadata order={o} />
                     </div>
-                    <TicketLines lines={lines} />
-                    <div className="mt-3 rounded-lg bg-warning py-2 text-center text-sm font-bold text-foreground">
+                    <div className="min-h-0 flex-1 overflow-y-auto">
+                      <TicketLines lines={lines} />
+                    </div>
+                    <div className="mt-3 shrink-0 rounded-lg bg-warning py-2 text-center text-sm font-bold text-foreground">
                       {t("markReady")}
                     </div>
                   </Button>
@@ -139,13 +150,10 @@ export function StationDisplay({ station }: { station: StationKind }) {
               <p className="py-8 text-center text-sm text-shell-muted">{t("noOrders")}</p>
             )
           ) : history.length ? (
-            <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {history.map(({ order: o, lines, finishedAt }) => (
-                <div
-                  key={o.id}
-                  className="animate-pop rounded-xl bg-card p-4 shadow-card"
-                >
-                  <div className="flex items-center justify-between gap-2">
+                <div key={o.id} className={`${ticketCardClass} animate-pop`}>
+                  <div className="flex shrink-0 items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="font-display text-xl font-bold">#{o.number}</span>
                       {isUnpaidOrder(o) && (
@@ -158,11 +166,13 @@ export function StationDisplay({ station }: { station: StationKind }) {
                       {t("finishedTime")} {clock(finishedAt)}
                     </span>
                   </div>
-                  <div className="mt-2 border-b pb-2">
+                  <div className="mt-2 shrink-0 border-b pb-2">
                     <OrderMetadata order={o} />
                   </div>
-                  <TicketLines lines={lines} />
-                  <p className="mt-2 text-xs text-muted-foreground">
+                  <div className="min-h-0 flex-1 overflow-y-auto">
+                    <TicketLines lines={lines} />
+                  </div>
+                  <p className="mt-2 shrink-0 text-xs text-muted-foreground">
                     {t("orderTime")} {clock(o.createdAt)} ·{" "}
                     {t("tookMin", {
                       n: Math.max(0, Math.round((finishedAt - o.createdAt) / 60000)),
@@ -174,7 +184,7 @@ export function StationDisplay({ station }: { station: StationKind }) {
                       pos.recallStationTicket(o.id, station);
                       setView("rail");
                     }}
-                    className="mt-3 flex h-auto w-full items-center justify-center gap-1.5 rounded-lg bg-success py-2 text-sm font-bold text-foreground transition active:scale-[.98]"
+                    className="mt-3 flex h-auto w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-success py-2 text-sm font-bold text-foreground transition active:scale-[.98]"
                   >
                     <Undo2 className="size-4 rtl:-scale-x-100" />
                     {t("recall")}
