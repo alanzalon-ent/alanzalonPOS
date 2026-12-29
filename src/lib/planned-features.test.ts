@@ -90,11 +90,11 @@ describe("advance ordering (send to kitchen unpaid) and settlement", () => {
     expect(salesForDate([unpaid], new Date()).count).toBe(0);
     expect(salesForDate([unpaid], new Date()).net).toBe(0);
 
-    pos.advance(unpaid.id);
+    pos.markReady(unpaid.id, "bar");
     expect(() => pos.settleOrder(unpaid.id, "Cash", 100)).toThrow("Insufficient cash tendered");
     const settled = pos.settleOrder(unpaid.id, "Cash", 200);
     expect(settled.paymentStatus).toBe("Paid");
-    expect(settled.status).toBe("Ready"); // one tap: Pending -> Ready (no Preparing step)
+    expect(settled.status).toBe("Done"); // one Mark Ready tap finishes the ticket (no Ready window)
     expect(settled.change).toBe(37.6);
     // Stock was deducted once when sent to kitchen and must not deduct again on settlement.
     expect(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}").products[0].stock).toBe(47);

@@ -26,9 +26,14 @@ export interface PosSettings { itemDiscounts: boolean; currency: Currency; payme
 export interface PersonRecord { id: string; name: string; contact: string; }
 export interface OrderLine { name: string; qty: number; price: number; productId?: string; category?: Category; addons?: SpecialRequestPreset[]; note?: string; }
 export type OrderStatus = "Pending" | "Ready" | "Done";
-/** Legacy orders stored as "Preparing" (removed step) load as "Pending". */
+/**
+ * Legacy orders stored as "Preparing" or "Ready" (both removed steps —
+ * stations now have one rail and one "Mark Ready" tap) load as "Pending".
+ */
 export const normalizeOrderStatus = (value: unknown): OrderStatus =>
-  value === "Ready" || value === "Done" ? value : "Pending";
+  value === "Done" ? "Done" : "Pending";
+/** Preparation stations with their own ticket rail. */
+export type StationKey = "bar" | "kitchen";
 export interface Order {
   id: string; number: number; lines: OrderLine[];
   orderType?: OrderType | null; pagerNumber?: string;
@@ -38,6 +43,14 @@ export interface Order {
   paymentStatus?: PaymentStatus; paidAt?: number;
   shiftId?: string;
   status: OrderStatus; createdAt: number; currency?: Currency;
+  /**
+   * Per-station completion timestamps (ms). "Mark Ready" on Bar sets
+   * barDoneAt only, so a mixed drink+pastry order stays on the Kitchen
+   * rail until Kitchen also marks it. Overall status is "Done" once every
+   * station that has lines is finished. Legacy Done orders have neither
+   * timestamp; they read as finished at paidAt/createdAt on both stations.
+   */
+  barDoneAt?: number | undefined; kitchenDoneAt?: number | undefined;
 }
 export interface HeldOrder { id: string; lines: CartLine[]; at: number; orderType?: OrderType | null; pagerNumber?: string; }
 
@@ -124,7 +137,12 @@ export function parsePosSnapshot(raw: string | null): Partial<State> | null {
   };
   return {
     ...saved,
-    orders: saved.orders.map((order) => ({ ...order, status: normalizeOrderStatus(order.status) })),
+    orders: saved.orders.map((order) => ({
+      ...order,
+      status: normalizeOrderStatus(order.status),
+      ...(typeof order.barDoneAt === "number" && Number.isFinite(order.barDoneAt) ? { barDoneAt: order.barDoneAt } : { barDoneAt: undefined }),
+      ...(typeof order.kitchenDoneAt === "number" && Number.isFinite(order.kitchenDoneAt) ? { kitchenDoneAt: order.kitchenDoneAt } : { kitchenDoneAt: undefined }),
+    })),
     settings: safeSettings,
     orderType: isOrderType(saved.orderType) ? saved.orderType : null,
     pagerNumber: typeof saved.pagerNumber === "string" ? saved.pagerNumber : "",
@@ -171,6 +189,54 @@ export const getSpecialRequests = (settings: Pick<PosSettings, "specialRequests"
 export const lineAddonTotal = (addons?: SpecialRequestPreset[]) => addons?.reduce((s, a) => s + a.price, 0) ?? 0;
 export const lineUnitPrice = (line: Pick<CartLine, "product" | "addons">) => line.product.price + lineAddonTotal(line.addons);
 export const isUnpaidOrder = (order: Pick<Order, "paymentStatus">) => order.paymentStatus === "Unpaid";
+
+const BAR_CATEGORIES: Category[] = ["Coffee", "Non-Coffee"];
+const KITCHEN_CATEGORIES: Category[] = ["Pastries", "Meals"];
+
+/** Category of an order line, falling back to the catalog for legacy lines. */
+export function orderLineCategory(line: OrderLine, products: Product[]): Category | null {
+  if (line.category) return line.category;
+  const byId = line.productId ? products.find((p) => p.id === line.productId) : undefined;
+  if (byId) return byId.category;
+  return products.find((p) => p.name === line.name)?.category ?? null;
+}
+
+/**
+ * Which stations must prepare this order. Unresolved lines go to Bar
+ * (safer than hiding a drink nobody prepares); Retail lines go to neither.
+ */
+export function orderStations(order: Pick<Order, "lines">, products: Product[]): StationKey[] {
+  const stations: StationKey[] = [];
+  for (const line of order.lines) {
+    const category = orderLineCategory(line, products);
+    if ((category === null || BAR_CATEGORIES.includes(category)) && !stations.includes("bar")) stations.push("bar");
+    if (category !== null && KITCHEN_CATEGORIES.includes(category) && !stations.includes("kitchen")) stations.push("kitchen");
+  }
+  return stations;
+}
+
+/** When this station finished the ticket, if it has. Legacy Done orders count as finished on both. */
+export function stationDoneAt(order: Order, station: StationKey): number | undefined {
+  const at = station === "bar" ? order.barDoneAt : order.kitchenDoneAt;
+  if (typeof at === "number" && Number.isFinite(at)) return at;
+  if (normalizeOrderStatus(order.status) === "Done") return order.paidAt ?? order.createdAt;
+  return undefined;
+}
+
+export const isStationDone = (order: Order, station: StationKey) => stationDoneAt(order, station) !== undefined;
+
+/** Overall status: Done once every station with lines has finished. */
+export function deriveOrderStatus(order: Order, products: Product[]): OrderStatus {
+  const stations = orderStations(order, products);
+  // Retail-only orders have no station; Active Orders finishes them by
+  // stamping both stations, which also reads as Done here.
+  if (!stations.length) {
+    return order.barDoneAt !== undefined && order.kitchenDoneAt !== undefined
+      ? "Done"
+      : normalizeOrderStatus(order.status);
+  }
+  return stations.every((station) => isStationDone(order, station)) ? "Done" : "Pending";
+}
 export const roundMoney = (n: number) => Math.round(n * 100) / 100;
 
 export function normalizeSplitPayments(total: number, payments: PaymentSplit[]) {
@@ -461,12 +527,49 @@ export const pos = {
     set({ activeShift: null, shifts: [closed, ...state.shifts] });
     return closed;
   },
-  advance(id: string) {
-    const flow = { Pending: "Ready", Ready: "Done", Done: "Done" } as const;
+  /**
+   * One "Mark Ready" tap finishes this station's ticket: it leaves that
+   * station's rail for its History. The other station's ticket (mixed
+   * orders) is untouched; overall status turns Done when all stations
+   * with lines have finished. "all" (cashier Active Orders) finishes both.
+   */
+  markReady(id: string, station: StationKey | "all", at: number = Date.now()) {
     const o = state.orders.find((x) => x.id === id); if (!o) return;
-    const status = flow[normalizeOrderStatus(o.status)];
-    set({ orders: state.orders.map((x) => (x.id === id ? { ...x, status } : x)) });
-    if (!persistence) patchOrderStatus(id, status).catch(() => {});
+    const stations = orderStations(o, state.products);
+    const targets: StationKey[] = station === "all" ? (stations.length ? stations : ["bar", "kitchen"]) : [station];
+    if (targets.every((s) => isStationDone(o, s))) return;
+    const next: Order = { ...o };
+    for (const s of targets) {
+      if (s === "bar" && next.barDoneAt === undefined) next.barDoneAt = at;
+      if (s === "kitchen" && next.kitchenDoneAt === undefined) next.kitchenDoneAt = at;
+    }
+    next.status = deriveOrderStatus(next, state.products);
+    set({ orders: state.orders.map((x) => (x.id === id ? next : x)) });
+    if (!persistence) patchOrderStatus(id, next.status).catch(() => {});
+  },
+  /**
+   * Recall a finished ticket from a station's History back to its rail
+   * (e.g. it was marked ready unintentionally). Only that station is
+   * reopened; a legacy Done order's other station stays finished.
+   */
+  recallStationTicket(id: string, station: StationKey | "all") {
+    const o = state.orders.find((x) => x.id === id); if (!o) return;
+    const targets: StationKey[] = station === "all" ? ["bar", "kitchen"] : [station];
+    if (!targets.some((s) => isStationDone(o, s))) return;
+    const next: Order = { ...o, status: "Pending" };
+    // Materialize legacy completion so recalling one station does not
+    // silently reopen the other.
+    if (normalizeOrderStatus(o.status) === "Done") {
+      const legacyAt = o.paidAt ?? o.createdAt;
+      if (next.barDoneAt === undefined) next.barDoneAt = legacyAt;
+      if (next.kitchenDoneAt === undefined) next.kitchenDoneAt = legacyAt;
+    }
+    for (const s of targets) {
+      if (s === "bar") next.barDoneAt = undefined;
+      if (s === "kitchen") next.kitchenDoneAt = undefined;
+    }
+    set({ orders: state.orders.map((x) => (x.id === id ? next : x)) });
+    if (!persistence) patchOrderStatus(id, next.status).catch(() => {});
   },
   restock(id: string, delta: number) {
     set({ products: state.products.map((p) => (p.id === id ? { ...p, stock: Math.max(0, p.stock + delta) } : p)) });

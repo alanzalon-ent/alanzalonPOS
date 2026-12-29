@@ -79,6 +79,8 @@ export function orderToCloud(order: Order): Record<string, unknown> {
     payment_status: order.paymentStatus ?? "Paid",
     paid_at: order.paidAt ? iso(order.paidAt) : null,
     status: normalizeOrderStatus(order.status),
+    bar_done_at: order.barDoneAt ? iso(order.barDoneAt) : null,
+    kitchen_done_at: order.kitchenDoneAt ? iso(order.kitchenDoneAt) : null,
     created_at: iso(order.createdAt),
   };
 }
@@ -177,8 +179,8 @@ export function assertCloudChangeAllowed(role: BusinessRole, previous: State, ne
       for (const order of next.orders) {
         const old = previousById.get(order.id);
         if (!old) throw new Error("Baristas cannot create sales.");
-        const { status: _oldStatus, ...oldSnapshot } = old;
-        const { status: _newStatus, ...newSnapshot } = order;
+        const { status: _oldStatus, barDoneAt: _oldBar, kitchenDoneAt: _oldKitchen, ...oldSnapshot } = old;
+        const { status: _newStatus, barDoneAt: _newBar, kitchenDoneAt: _newKitchen, ...newSnapshot } = order;
         if (JSON.stringify(oldSnapshot) !== JSON.stringify(newSnapshot)) {
           throw new Error("Baristas may change preparation status only.");
         }
@@ -242,6 +244,14 @@ function orderFromCloud(row: OrderRow): Order {
     ...(paidAt !== undefined ? { paidAt } : {}),
     ...(row.shift_id ? { shiftId: row.shift_id } : {}),
     status: normalizeOrderStatus(row.status),
+    // Pre-migration rows have no station timestamps; legacy Done orders
+    // still read as finished via status (see stationDoneAt).
+    ...(timestamp((row as { bar_done_at?: string | null }).bar_done_at ?? null) !== undefined
+      ? { barDoneAt: timestamp((row as { bar_done_at?: string | null }).bar_done_at ?? null) }
+      : {}),
+    ...(timestamp((row as { kitchen_done_at?: string | null }).kitchen_done_at ?? null) !== undefined
+      ? { kitchenDoneAt: timestamp((row as { kitchen_done_at?: string | null }).kitchen_done_at ?? null) }
+      : {}),
     createdAt: timestamp(row.created_at) ?? Date.now(),
     currency,
   };

@@ -129,6 +129,7 @@ export type Database = {
       }
       orders: {
         Row: {
+          bar_done_at: string | null
           business_id: string
           change: number
           created_at: string
@@ -136,6 +137,7 @@ export type Database = {
           currency: string
           discount: number
           id: string
+          kitchen_done_at: string | null
           lines: NonNullable<Json>
           method: string | null
           order_number: number
@@ -155,6 +157,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          bar_done_at?: string | null
           business_id: string
           change?: number
           created_at?: string
@@ -162,6 +165,7 @@ export type Database = {
           currency: string
           discount?: number
           id?: string
+          kitchen_done_at?: string | null
           lines: NonNullable<Json>
           method?: string | null
           order_number: number
@@ -180,6 +184,7 @@ export type Database = {
           total: number
         }
         Update: {
+          bar_done_at?: string | null
           business_id?: string
           change?: number
           created_at?: string
@@ -187,6 +192,7 @@ export type Database = {
           currency?: string
           discount?: number
           id?: string
+          kitchen_done_at?: string | null
           lines?: NonNullable<Json>
           method?: string | null
           order_number?: number

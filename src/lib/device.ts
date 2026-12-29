@@ -1,5 +1,16 @@
 import type { BusinessRole } from "./cloud-pos-data";
-import type { Category, Order, OrderLine, Product } from "./pos-store";
+import {
+  dayKey,
+  isStationDone,
+  orderLineCategory,
+  orderStations,
+  stationDoneAt,
+  type Category,
+  type Order,
+  type OrderLine,
+  type Product,
+  type StationKey,
+} from "./pos-store";
 
 /**
  * Core display devices (Option A: every screen talks to the Supabase
@@ -84,11 +95,7 @@ const KITCHEN_CATEGORIES: Category[] = ["Pastries", "Meals"];
  * than hiding a drink nobody prepares).
  */
 export function lineCategory(line: OrderLine, products: Product[]): Category | null {
-  if (line.category) return line.category;
-  const byId = line.productId ? products.find((p) => p.id === line.productId) : undefined;
-  if (byId) return byId.category;
-  const byName = products.find((p) => p.name === line.name);
-  return byName ? byName.category : null;
+  return orderLineCategory(line, products);
 }
 
 export function stationLines(order: Order, products: Product[], station: StationKind): OrderLine[] {
@@ -105,4 +112,52 @@ export function stationOrders(orders: Order[], products: Product[], station: Sta
   return orders
     .map((order) => ({ order, lines: stationLines(order, products, station) }))
     .filter((entry) => entry.lines.length > 0);
+}
+
+const byOldestFirst = (a: Order, b: Order) => a.createdAt - b.createdAt || a.number - b.number;
+
+/**
+ * The station rail: unfinished tickets, oldest (next to make) at the left.
+ * A ticket leaves the rail when its own station marks it ready, even if
+ * the other station is still working on the same order.
+ */
+export function stationRail(orders: Order[], products: Product[], station: StationKind) {
+  return stationOrders(orders, products, station)
+    .filter(({ order }) => {
+      if (station !== "all") return !isStationDone(order, station);
+      const stations = orderStations(order, products);
+      return stations.length
+        ? stations.some((s) => !isStationDone(order, s))
+        : order.status !== "Done";
+    })
+    .sort((a, b) => byOldestFirst(a.order, b.order));
+}
+
+export interface StationHistoryEntry {
+  order: Order;
+  lines: OrderLine[];
+  finishedAt: number;
+}
+
+/**
+ * Today's finished tickets for this station, newest first — the History
+ * list staff can Recall from. Derived from the synced orders themselves
+ * (per-station finished timestamps), so it is identical on every device.
+ */
+export function stationHistory(
+  orders: Order[],
+  products: Product[],
+  station: StationKind,
+  now: number = Date.now(),
+): StationHistoryEntry[] {
+  const today = dayKey(new Date(now));
+  return stationOrders(orders, products, station)
+    .flatMap(({ order, lines }) => {
+      const found = station === "all" ? orderStations(order, products) : [station];
+      const stations: StationKey[] = found.length ? found : ["bar", "kitchen"];
+      if (!stations.every((s) => isStationDone(order, s))) return [];
+      const finishedAt = Math.max(...stations.map((s) => stationDoneAt(order, s) ?? 0));
+      return dayKey(new Date(finishedAt)) === today ? [{ order, lines, finishedAt }] : [];
+    })
+    .sort((a, b) => b.finishedAt - a.finishedAt || b.order.number - a.order.number);
 }

@@ -44,7 +44,7 @@ describe("administration and reporting", () => {
 describe("order status flow", () => {
   it("has no Preparing step and normalizes legacy values", () => {
     expect(normalizeOrderStatus("Preparing")).toBe("Pending");
-    expect(normalizeOrderStatus("Ready")).toBe("Ready");
+    expect(normalizeOrderStatus("Ready")).toBe("Pending"); // Ready window removed
     expect(normalizeOrderStatus("Done")).toBe("Done");
     expect(normalizeOrderStatus(undefined)).toBe("Pending");
   });

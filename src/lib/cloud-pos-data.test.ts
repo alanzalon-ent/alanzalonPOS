@@ -12,7 +12,7 @@ function input(): CloudSnapshotInput {
       currency: "SAR", payment_status: "Unpaid", paid_at: null,
       business_id: "business-1", created_by: "user-1", change: 0, tendered: 0,
       method: null, order_type: null, pager_number: null, payments: null,
-      shift_id: null, status: "Pending",
+      shift_id: null, status: "Pending", bar_done_at: null, kitchen_done_at: null,
       created_at: "2026-12-12T18:00:00Z",
     }],
     shifts: [{
