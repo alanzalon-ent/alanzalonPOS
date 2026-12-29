@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { allowedDevices, deviceAllowsPath, parseDeviceChoice, stationDevice, stationLines } from "./device";
+import {
+  allowedDevices,
+  deviceAllowsPath,
+  devicePath,
+  deviceRedirectPath,
+  parseDeviceChoice,
+  readSavedDevice,
+  saveDevice,
+  stationDevice,
+  stationLines,
+  subscribeDeviceChoice,
+} from "./device";
 import type { Order, Product } from "./pos-store";
 
 const products: Product[] = [
@@ -64,6 +75,38 @@ describe("saved device choice", () => {
     expect(parseDeviceChoice("cashier")).toBe("cashier");
     expect(parseDeviceChoice("nope")).toBeNull();
     expect(parseDeviceChoice(null)).toBeNull();
+  });
+
+  it("a fresh Cashier pick is never redirected back to the previous station", () => {
+    const allowed = allowedDevices("owner");
+    // Regression: saved device was Bar, owner picks Cashier and lands on
+    // "/". The gate render based on the stale station must not redirect.
+    expect(deviceRedirectPath("station:bar", "cashier", "/", allowed)).toBeNull();
+    expect(deviceRedirectPath("cashier", "cashier", "/", allowed)).toBeNull();
+    // Same for picking Customer or another station from a station.
+    expect(deviceRedirectPath("station:bar", "customer", "/display", allowed)).toBeNull();
+    expect(deviceRedirectPath("station:bar", "station:kitchen", "/station/kitchen", allowed)).toBeNull();
+    // No fresh pick: a station opening a page it may not see still goes home.
+    expect(deviceRedirectPath("station:bar", "station:bar", "/", allowed)).toBe("/station/bar");
+    expect(deviceRedirectPath("customer", "customer", "/", allowed)).toBe("/display");
+    expect(deviceRedirectPath("station:bar", "station:bar", "/device", allowed)).toBeNull();
+    expect(deviceRedirectPath(null, null, "/", allowed)).toBeNull();
+  });
+
+  it("picking a device updates the saved choice and notifies subscribers", () => {
+    let notifications = 0;
+    const unsubscribe = subscribeDeviceChoice(() => { notifications += 1; });
+    saveDevice("user-1", "biz-1", "station:bar");
+    expect(readSavedDevice("user-1", "biz-1")).toBe("station:bar");
+    saveDevice("user-1", "biz-1", "cashier");
+    expect(readSavedDevice("user-1", "biz-1")).toBe("cashier");
+    expect(devicePath(readSavedDevice("user-1", "biz-1")!)).toBe("/");
+    expect(notifications).toBe(2);
+    unsubscribe();
+    saveDevice("user-1", "biz-1", "customer");
+    expect(notifications).toBe(2);
+    // Choices are per user+business.
+    expect(readSavedDevice("user-1", "biz-2")).toBeNull();
   });
 
   it("custom stations appear in role gating; deleted stations do not", () => {

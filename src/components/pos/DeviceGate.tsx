@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { ChefHat, LayoutGrid, LogOut, MonitorSmartphone, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,9 +10,11 @@ import {
   allowedDevices,
   deviceAllowsPath,
   devicePath,
+  deviceRedirectPath,
   deviceStationId,
   readSavedDevice,
   saveDevice,
+  subscribeDeviceChoice,
   type DeviceKind,
 } from "@/lib/device";
 import { useT, type TKey } from "@/lib/i18n";
@@ -244,28 +246,16 @@ function SyncBanner() {
 export function DeviceGate({ pathname, children }: { pathname: string; children: ReactNode }) {
   const navigate = useNavigate();
   const { authReady, user, business, businesses, connecting, connect, notice } = useCloudPos();
-  const [device, setDevice] = useState<DeviceKind | null>(null);
-  const [deviceFor, setDeviceFor] = useState<string>("");
-
-  const identity = user && business ? `${user.id}:${business.id}` : "";
-  useEffect(() => {
-    if (identity && identity !== deviceFor) {
-      setDeviceFor(identity);
-      setDevice(user && business ? readSavedDevice(user.id, business.id) : null);
-    }
-    if (!identity && deviceFor) {
-      setDeviceFor("");
-      setDevice(null);
-    }
-  }, [identity, deviceFor, user, business]);
-
-  // Re-read after visiting the picker so a fresh choice takes effect.
-  useEffect(() => {
-    if (pathname !== "/device" && user && business) {
-      const saved = readSavedDevice(user.id, business.id);
-      if (saved !== device) setDevice(saved);
-    }
-  }, [pathname, user, business, device]);
+  // The saved choice is the single source of truth, read synchronously and
+  // updated the moment the picker saves a pick. Mirroring it into state via
+  // effects raced: picking Cashier from a station navigated to "/" while
+  // state still held the station, "/" looked blocked, and the gate
+  // redirected straight back to the station display.
+  const device = useSyncExternalStore(
+    subscribeDeviceChoice,
+    () => (user && business ? readSavedDevice(user.id, business.id) : null),
+    () => null,
+  );
 
   const settings = usePos((s) => s.settings);
   const products = usePos((s) => s.products);
@@ -277,8 +267,20 @@ export function DeviceGate({ pathname, children }: { pathname: string; children:
   );
 
   useEffect(() => {
-    if (blocked && validDevice) navigate({ to: devicePath(validDevice), replace: true });
-  }, [blocked, validDevice, navigate]);
+    if (!blocked || !validDevice || !user || !business) return;
+    // Re-read the saved choice at redirect time: a fresh explicit pick
+    // always wins over whatever device this render was based on.
+    const target = deviceRedirectPath(
+      validDevice,
+      readSavedDevice(user.id, business.id),
+      pathname,
+      allowed,
+    );
+    if (target) navigate({ to: target, replace: true });
+    // `allowed` is rebuilt every render; blocked/validDevice/pathname are
+    // the changes that can make a redirect newly necessary.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocked, validDevice, pathname, user, business, navigate]);
 
   if (pathname === "/login") return <>{children}</>;
   if (!authReady || !user) return <Loading message="Loading…" />;

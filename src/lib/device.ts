@@ -83,21 +83,75 @@ export function deviceStorageKey(userId: string, businessId: string) {
   return `alanzalon-pos-device-${userId}-${businessId}`;
 }
 
+/**
+ * The device choice is an external store: localStorage is the persisted
+ * copy, an in-memory copy covers browsers where storage is blocked/full,
+ * and subscribers (DeviceGate) are notified synchronously on every pick.
+ * This matters because the gate must never act on a stale choice: picking
+ * Cashier while the saved device was a station used to race — the gate
+ * still held the station, saw "/" as blocked for it, and redirected back
+ * to the station display before its state caught up with the pick.
+ */
+const deviceListeners = new Set<() => void>();
+const memoryDeviceChoice = new Map<string, DeviceKind>();
+let storageListenerAttached = false;
+
+function notifyDeviceChoice() {
+  for (const listener of [...deviceListeners]) listener();
+}
+
+export function subscribeDeviceChoice(listener: () => void): () => void {
+  deviceListeners.add(listener);
+  if (typeof window !== "undefined" && !storageListenerAttached) {
+    storageListenerAttached = true;
+    // A pick in another tab wins over this tab's in-memory copy.
+    window.addEventListener("storage", (event) => {
+      if (event.key) memoryDeviceChoice.delete(event.key);
+      notifyDeviceChoice();
+    });
+  }
+  return () => deviceListeners.delete(listener);
+}
+
 export function readSavedDevice(userId: string, businessId: string): DeviceKind | null {
+  const key = deviceStorageKey(userId, businessId);
+  const memory = memoryDeviceChoice.get(key);
+  if (memory) return memory;
   if (typeof window === "undefined") return null;
   try {
-    return parseDeviceChoice(localStorage.getItem(deviceStorageKey(userId, businessId)));
+    return parseDeviceChoice(localStorage.getItem(key));
   } catch {
     return null;
   }
 }
 
 export function saveDevice(userId: string, businessId: string, device: DeviceKind) {
+  const key = deviceStorageKey(userId, businessId);
+  memoryDeviceChoice.set(key, device);
   try {
-    localStorage.setItem(deviceStorageKey(userId, businessId), device);
+    localStorage.setItem(key, device);
   } catch {
-    /* Device choice simply will not persist on this browser. */
+    /* Storage blocked/full: the in-memory copy still applies this session. */
   }
+  notifyDeviceChoice();
+}
+
+/**
+ * Where the gate should redirect a locked device that opened a page it may
+ * not see — or null to stay. A fresh explicit pick (`savedDevice`) always
+ * wins over a stale in-state device: if they differ, the pick is still
+ * being applied and no redirect may fire.
+ */
+export function deviceRedirectPath(
+  device: DeviceKind | null,
+  savedDevice: DeviceKind | null,
+  pathname: string,
+  allowed: DeviceKind[],
+): string | null {
+  if (savedDevice !== device) return null;
+  if (!device || !allowed.includes(device)) return null;
+  if (pathname === "/device" || deviceAllowsPath(device, pathname)) return null;
+  return devicePath(device);
 }
 
 /**
