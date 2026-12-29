@@ -4,6 +4,8 @@ import { TopNav } from "./TopNav";
 import { DeviceHeader } from "./DeviceHeader";
 import { getStations, isUnpaidOrder, pos, usePos, type OrderLine } from "@/lib/pos-store";
 import { stationHistory, stationRail } from "@/lib/device";
+import { sendLocalStationAction } from "@/lib/local-transport";
+import { useCloudPos } from "./CloudPosProvider";
 import { OrderMetadata } from "./OrderMetadata";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/lib/i18n";
@@ -73,6 +75,7 @@ export function StationDisplay({ stationId }: { stationId: string }) {
   const settings = usePos((s) => s.settings);
   const stations = getStations(settings);
   const station = stationId === "all" ? "all" : stations.find((s) => s.id === stationId);
+  const { business } = useCloudPos();
   const { t } = useT();
   const [view, setView] = useState<"rail" | "history">("rail");
   const [now, setNow] = useState(() => Date.now());
@@ -138,7 +141,13 @@ export function StationDisplay({ stationId }: { stationId: string }) {
                     </div>
                     <Button
                       variant="ghost"
-                      onClick={() => pos.markReady(o.id, stationId)}
+                      onClick={() => {
+                        const at = Date.now();
+                        pos.markReady(o.id, stationId, at);
+                        if (business && stationId !== "all") {
+                          sendLocalStationAction({ type: "markReady", orderId: o.id, stationId, at, businessId: business.id });
+                        }
+                      }}
                       className="mt-3 flex h-auto min-h-14 w-full shrink-0 items-center justify-center rounded-lg bg-warning py-3 text-base font-bold text-foreground transition active:scale-[.98]"
                     >
                       {t("markReady")}
@@ -182,6 +191,9 @@ export function StationDisplay({ stationId }: { stationId: string }) {
                     variant="ghost"
                     onClick={() => {
                       pos.recallStationTicket(o.id, stationId);
+                      if (business && stationId !== "all") {
+                        sendLocalStationAction({ type: "recall", orderId: o.id, stationId, at: Date.now(), businessId: business.id });
+                      }
                       setView("rail");
                     }}
                     className="mt-3 flex h-auto min-h-14 w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-success py-3 text-base font-bold text-foreground transition active:scale-[.98]"

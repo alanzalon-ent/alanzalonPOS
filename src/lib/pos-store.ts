@@ -22,7 +22,7 @@ export const isCurrency = (v: unknown): v is Currency => CURRENCIES.some((c) => 
 export type Language = "en" | "ar";
 export const isLanguage = (v: unknown): v is Language => v === "en" || v === "ar";
 export interface StoreDetails { name: string; owner: string; logo: string; address: string; contact: string; instagram: string; }
-export interface PosSettings { itemDiscounts: boolean; currency: Currency; paymentOptions: string[]; vatRate?: number; /** true = menu prices already include VAT; false/undefined = VAT added on top (default, legacy behavior). */ vatIncluded?: boolean; specialRequests?: SpecialRequestPreset[]; /** Client-configured preparation stations. Undefined = defaults (Bar/Kitchen); [] = client deleted every station. */ stations?: StationConfig[]; /** true = uploaded store logo also becomes the in-app logo (headers/login/loading). Android launcher icon stays the bundled default. */ useStoreLogoAsAppLogo?: boolean; }
+export interface PosSettings { itemDiscounts: boolean; currency: Currency; paymentOptions: string[]; vatRate?: number; /** true = menu prices already include VAT; false/undefined = VAT added on top (default, legacy behavior). */ vatIncluded?: boolean; specialRequests?: SpecialRequestPreset[]; /** Client-configured preparation stations. Undefined = defaults (Bar/Kitchen); [] = client deleted every station. */ stations?: StationConfig[]; /** true = uploaded store logo also becomes the in-app logo (headers/login/loading). Android launcher icon stays the bundled default. */ useStoreLogoAsAppLogo?: boolean; /** 6-digit pairing code for the local (IP/Wi-Fi) station connection; rides in store_details jsonb. */ localPairingCode?: string | undefined; }
 /**
  * A client-configured preparation station (e.g. Bar, Kitchen, Grill).
  * The client toggles products On/Off in Admin -> Stations; only On
@@ -185,6 +185,7 @@ export function parsePosSnapshot(raw: string | null): Partial<State> | null {
       : defaultSpecialRequests,
     stations: normalizeStations(saved.settings.stations) ?? defaultStations(),
     useStoreLogoAsAppLogo: saved.settings.useStoreLogoAsAppLogo === true,
+    ...(typeof saved.settings.localPairingCode === "string" && /^\d{6}$/.test(saved.settings.localPairingCode) ? { localPairingCode: saved.settings.localPairingCode } : {}),
   };
   return {
     ...saved,
@@ -462,8 +463,14 @@ export const pos = {
       specialRequests: Array.isArray(settings.specialRequests) ? settings.specialRequests : getSpecialRequests(state.settings),
       stations: settings.stations !== undefined ? (normalizeStations(settings.stations) ?? []) : getStations(state.settings),
       useStoreLogoAsAppLogo: settings.useStoreLogoAsAppLogo !== undefined ? settings.useStoreLogoAsAppLogo === true : state.settings.useStoreLogoAsAppLogo === true,
+      localPairingCode: settings.localPairingCode !== undefined ? settings.localPairingCode : state.settings.localPairingCode,
     };
     set({ settings: merged, discountOn: merged.itemDiscounts && state.discountOn });
+  },
+  /** Set/regenerate the local-connection pairing code (syncs via settings). */
+  setLocalPairingCode(code: string) {
+    if (!/^\d{6}$/.test(code) || state.settings.localPairingCode === code) return;
+    set({ settings: { ...state.settings, localPairingCode: code } });
   },
   /** Toggle applies immediately (no Save step) and syncs via settings. */
   setUseStoreLogoAsAppLogo(enabled: boolean) {

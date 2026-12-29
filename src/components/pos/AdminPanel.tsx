@@ -4,6 +4,7 @@ import { useT, type TKey } from "@/lib/i18n";
 import { Building2, Boxes, Settings2, Users, Contact, LockKeyhole, Plus, Pencil, Trash2, Save, ArrowLeft, Upload, Loader2, ImageOff, ChefHat } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCloudPos } from "./CloudPosProvider";
+import { LocalConnectionCard } from "./LocalConnection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -203,7 +204,7 @@ function SettingsForm() {
     const cleanReqs = requests.map((r) => ({ ...r, label: r.label.trim(), price: Number(r.price) }));
     if (cleanReqs.some((r) => !r.label || !Number.isFinite(r.price) || r.price < 0) || new Set(cleanReqs.map((r) => r.label.toLowerCase())).size !== cleanReqs.length) { setError(t("requestPresetError")); return; }
     const { stations: _stations, ...draftWithoutStations } = draft;
-    pos.updateSettings({ ...draftWithoutStations, useStoreLogoAsAppLogo: getPosState().settings.useStoreLogoAsAppLogo === true, paymentOptions: options, vatRate: parsedVat / 100, specialRequests: cleanReqs });
+    pos.updateSettings({ ...draftWithoutStations, useStoreLogoAsAppLogo: getPosState().settings.useStoreLogoAsAppLogo === true, localPairingCode: getPosState().settings.localPairingCode, paymentOptions: options, vatRate: parsedVat / 100, specialRequests: cleanReqs });
     setSaved(true); setError("");
   }
   return <form className="max-w-lg space-y-6" onSubmit={submit}>
@@ -243,6 +244,7 @@ function SettingsForm() {
       ))}
       <Button type="button" variant="outline" onClick={() => { setRequests([...requests, { id: crypto.randomUUID(), label: "", price: 0 }]); setSaved(false); }}><Plus />{t("addRequestPreset")}</Button>
     </div>
+    <LocalConnectionCard />
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <div className="flex items-center gap-3"><Button type="submit"><Save />{t("saveSettings")}</Button>{saved && <span role="status" className="text-sm text-success">{t("saved")}</span>}</div>
   </form>;

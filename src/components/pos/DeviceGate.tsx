@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCloudPos } from "./CloudPosProvider";
 import { AppLogo } from "./AppLogo";
+import { LocalTransportProvider } from "./LocalTransportProvider";
+import { LocalConnectionCard } from "./LocalConnection";
 import { localDataSummary } from "@/lib/cloud-pos-data";
 import {
   allowedDevices,
@@ -215,6 +217,9 @@ export function DevicePicker() {
 
         {error && <p role="alert" className="mt-4 text-sm font-medium text-destructive">{error}</p>}
         <div className="mt-6">
+          <LocalConnectionCard />
+        </div>
+        <div className="mt-6">
           <Button variant="ghost" onClick={async () => { await signOut(); navigate({ to: "/login" }); }}>
             <LogOut /> {t("logOut")}
           </Button>
@@ -310,14 +315,26 @@ export function DeviceGate({ pathname, children }: { pathname: string; children:
     return <BusinessSetup />;
   }
 
-  if (pathname === "/device") return <>{children}</>;
-  if (!validDevice) return <DevicePicker />;
+  if (pathname === "/device") {
+    return (
+      <LocalTransportProvider businessId={business.id} role={business.role} device={validDevice}>
+        {children}
+      </LocalTransportProvider>
+    );
+  }
+  if (!validDevice) {
+    return (
+      <LocalTransportProvider businessId={business.id} role={business.role} device={null}>
+        <DevicePicker />
+      </LocalTransportProvider>
+    );
+  }
   if (blocked) return <Loading message="Loading…" />;
 
   return (
-    <>
+    <LocalTransportProvider businessId={business.id} role={business.role} device={validDevice}>
       <SyncBanner />
       {children}
-    </>
+    </LocalTransportProvider>
   );
 }

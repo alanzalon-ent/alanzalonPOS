@@ -125,7 +125,7 @@ export function settingsToCloud(state: Pick<State, "settings" | "store">): Recor
     stations: getStations(state.settings),
     // useStoreLogoAsAppLogo rides inside the existing store_details jsonb,
     // so the toggle syncs to every device without a schema migration.
-    store_details: { ...state.store, useStoreLogoAsAppLogo: state.settings.useStoreLogoAsAppLogo === true },
+    store_details: { ...state.store, useStoreLogoAsAppLogo: state.settings.useStoreLogoAsAppLogo === true, ...(state.settings.localPairingCode ? { localPairingCode: state.settings.localPairingCode } : {}) },
     currency: state.settings.currency,
   };
 }
@@ -321,6 +321,7 @@ export function cloudRowsToSnapshot(input: CloudSnapshotInput): Partial<State> {
     stations: normalizeStations((input.settings as { stations?: unknown } | null)?.stations)
       ?? getStations(defaults.settings),
     useStoreLogoAsAppLogo: details["useStoreLogoAsAppLogo"] === true,
+    ...(typeof details["localPairingCode"] === "string" && /^\d{6}$/.test(details["localPairingCode"]) ? { localPairingCode: details["localPairingCode"] } : {}),
   };
   const orders = input.orders.map(orderFromCloud);
   const movementsByShift = new Map<string, MovementRow[]>();

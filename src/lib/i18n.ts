@@ -87,6 +87,19 @@ const en = {
   confirmCloseShift: "Confirm Close Shift", shiftClosedSuccess: "Shift Closed — End of Shift Report Ready", done: "Done",
   shiftNameRequired: "Enter the cashier name.", shiftFloatInvalid: "Enter a valid amount (0 or higher).",
   movementInvalid: "Enter an amount greater than 0 and a reason.", countedInvalid: "Enter a valid counted cash amount (0 or higher).",
+  localConnection: "Local connection (Wi-Fi / IP)",
+  localCashierHint: "This Cashier device is the local server. On each station device, open Station and type this IP address and pairing code. Tickets then flow inside the shop even without internet; cloud sync continues as backup. Keep this Cashier app open while the shop is operating.",
+  localStationHint: "Type the Cashier device's IP address (shown in Admin \u2192 POS Settings on the Cashier). Same Wi-Fi required. If the Cashier is unreachable, this display keeps working through the cloud.",
+  localCashierIp: "Cashier IP address", localPairingCode: "Pairing code",
+  localServer: "Local server", localServerStarting: "Starting local server\u2026",
+  localNeedsApp: "The local server runs in the Android app. Open this Cashier in the Alanzalon POS app to show its IP address.",
+  localStationsConnected: "{n} station(s) connected",
+  localConnected: "Local connected", cloudOnly: "Cloud only",
+  localCreateCode: "Create pairing code", localRegenerateCode: "New code",
+  localRegenerateHint: "A new code disconnects stations using the old code; they must enter the new one.",
+  localConnect: "Connect locally", localDisconnect: "Disconnect",
+  localInvalidIp: "Enter a valid Cashier IP address, e.g. 192.168.1.50.",
+  localInvalidCode: "The pairing code is 6 digits.",
 };
 export type TKey = keyof typeof en;
 const ar: Record<TKey, string> = {
@@ -174,6 +187,19 @@ const ar: Record<TKey, string> = {
   confirmCloseShift: "تأكيد إغلاق الوردية", shiftClosedSuccess: "تم إغلاق الوردية — تقرير الإغلاق جاهز", done: "تم",
   shiftNameRequired: "أدخل اسم الكاشير.", shiftFloatInvalid: "أدخل مبلغًا صالحًا (0 أو أكثر).",
   movementInvalid: "أدخل مبلغًا أكبر من 0 مع ذكر السبب.", countedInvalid: "أدخل مبلغ النقد المعدود (0 أو أكثر).",
+  localConnection: "الاتصال المحلي (Wi-Fi / IP)",
+  localCashierHint: "جهاز الكاشير هذا هو الخادم المحلي. على كل جهاز محطة، افتح المحطة واكتب عنوان IP ورمز الاقتران هذا. عندها تصل الطلبات داخل المتجر حتى بدون إنترنت؛ وتستمر المزامنة السحابية كنسخة احتياطية. أبقِ تطبيق الكاشير مفتوحًا أثناء عمل المتجر.",
+  localStationHint: "اكتب عنوان IP لجهاز الكاشير (يظهر في الإدارة \u2192 إعدادات نقطة البيع على الكاشير). يلزم نفس شبكة Wi-Fi. إذا تعذر الوصول إلى الكاشير، تستمر هذه الشاشة في العمل عبر السحابة.",
+  localCashierIp: "عنوان IP للكاشير", localPairingCode: "رمز الاقتران",
+  localServer: "الخادم المحلي", localServerStarting: "جارٍ بدء الخادم المحلي\u2026",
+  localNeedsApp: "يعمل الخادم المحلي داخل تطبيق أندرويد. افتح هذا الكاشير في تطبيق Alanzalon POS لعرض عنوان IP.",
+  localStationsConnected: "{n} محطة متصلة",
+  localConnected: "متصل محليًا", cloudOnly: "السحابة فقط",
+  localCreateCode: "إنشاء رمز اقتران", localRegenerateCode: "رمز جديد",
+  localRegenerateHint: "الرمز الجديد يفصل المحطات التي تستخدم الرمز القديم؛ يجب إدخال الرمز الجديد.",
+  localConnect: "الاتصال محليًا", localDisconnect: "قطع الاتصال",
+  localInvalidIp: "أدخل عنوان IP صالحًا للكاشير، مثال 192.168.1.50.",
+  localInvalidCode: "رمز الاقتران مكوّن من 6 أرقام.",
 };
 export const dictionaries: Record<Language, Record<TKey, string>> = { en, ar };
 
