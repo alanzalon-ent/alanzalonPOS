@@ -8,7 +8,7 @@ function input(): CloudSnapshotInput {
     products: [],
     orders: [{
       id: "order-1", order_number: 101, lines: [{ name: "Coffee", qty: 1, price: 10 }],
-      subtotal: 10, discount: 0, tax: 1.5, tax_rate: 0.15, total: 11.5,
+      subtotal: 10, discount: 0, tax: 1.5, tax_rate: 0.15, tax_included: false, total: 11.5,
       currency: "SAR", payment_status: "Unpaid", paid_at: null,
       business_id: "business-1", created_by: "user-1", change: 0, tendered: 0,
       method: null, order_type: null, pager_number: null, payments: null,

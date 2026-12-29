@@ -148,6 +148,7 @@ export type Database = {
           status: string
           subtotal: number
           tax: number
+          tax_included: boolean
           tax_rate: number | null
           tendered: number
           total: number
@@ -173,6 +174,7 @@ export type Database = {
           status?: string
           subtotal: number
           tax?: number
+          tax_included?: boolean
           tax_rate?: number | null
           tendered?: number
           total: number
@@ -197,6 +199,7 @@ export type Database = {
           status?: string
           subtotal?: number
           tax?: number
+          tax_included?: boolean
           tax_rate?: number | null
           tendered?: number
           total?: number
@@ -227,6 +230,7 @@ export type Database = {
           special_requests: NonNullable<Json>
           store_details: NonNullable<Json>
           updated_at: string
+          vat_included: boolean
           vat_rate: number
         }
         ComputedFields: never
@@ -238,6 +242,7 @@ export type Database = {
           special_requests?: NonNullable<Json>
           store_details?: NonNullable<Json>
           updated_at?: string
+          vat_included?: boolean
           vat_rate?: number
         }
         Update: {
@@ -248,6 +253,7 @@ export type Database = {
           special_requests?: NonNullable<Json>
           store_details?: NonNullable<Json>
           updated_at?: string
+          vat_included?: boolean
           vat_rate?: number
         }
         Relationships: [

@@ -4,7 +4,7 @@ import { Search, Minus, Plus, Trash2, PauseCircle, XCircle, ShoppingBag, ChefHat
 import { TopNav } from "@/components/pos/TopNav";
 import { CheckoutModal } from "@/components/pos/CheckoutModal";
 import { SpecialRequestModal } from "@/components/pos/SpecialRequestModal";
-import { computeTotals, getVatRate, isUnpaidOrder, lineUnitPrice, peso, pos, usePos, vatPercent, ORDER_TYPES, type Category, type Order } from "@/lib/pos-store";
+import { computeTotals, getVatIncluded, getVatRate, isUnpaidOrder, lineUnitPrice, peso, pos, usePos, vatPercent, ORDER_TYPES, type Category, type Order } from "@/lib/pos-store";
 import { Button } from "@/components/ui/button";
 import { fetchProducts } from "@/lib/pos-api";
 import { useT } from "@/lib/i18n";
@@ -50,7 +50,8 @@ function Cashier() {
     return products.filter((p) => (cat === "All" || p.category === cat) && (!s || p.name.toLowerCase().includes(s) || p.barcode.includes(s)));
   }, [products, cat, q]);
   const vatRate = getVatRate(settings);
-  const t = computeTotals(cart, discountOn, taxOn, vatRate);
+  const vatIncluded = getVatIncluded(settings);
+  const t = computeTotals(cart, discountOn, taxOn, vatRate, vatIncluded);
   const unpaidOrders = useMemo(() => orders.filter(isUnpaidOrder), [orders]);
   const editingLine = editingItemId ? cart.find((l) => l.product.id === editingItemId) ?? null : null;
 
@@ -183,7 +184,7 @@ function Cashier() {
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
               <Row label={tr("subtotal")} value={peso(t.subtotal)} />
               {discountOn && <Row label={tr("discount")} value={`−${peso(t.discount)}`} />}
-              {taxOn && <Row label={tr("vat")} value={peso(t.tax)} />}
+              {taxOn && <Row label={vatIncluded ? tr("includesVatLabel", { rate: vatPercent(vatRate) }) : tr("vat")} value={peso(t.tax)} />}
             </div>
             <div className="flex items-end justify-between">
               <span className="font-semibold">{tr("total")}</span>

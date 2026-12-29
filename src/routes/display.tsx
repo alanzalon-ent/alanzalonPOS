@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { DeviceHeader } from "@/components/pos/DeviceHeader";
-import { computeTotals, getVatRate, lineUnitPrice, peso, usePos, vatPercent } from "@/lib/pos-store";
+import { computeTotals, getVatIncluded, getVatRate, lineUnitPrice, peso, usePos, vatPercent } from "@/lib/pos-store";
 import { OrderMetadata } from "@/components/pos/OrderMetadata";
 import { useT } from "@/lib/i18n";
 
@@ -25,7 +25,8 @@ function CFD() {
   const pagerNumber = usePos((s) => s.pagerNumber);
   const settings = usePos((s) => s.settings);
   const vatRate = getVatRate(settings);
-  const t = computeTotals(cart, discountOn, taxOn, vatRate);
+  const vatIncluded = getVatIncluded(settings);
+  const t = computeTotals(cart, discountOn, taxOn, vatRate, vatIncluded);
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <DeviceHeader labelKey="customerDisplay" />
@@ -61,7 +62,7 @@ function CFD() {
           <div className="space-y-2 tabular text-shell-muted">
             <div className="flex justify-between"><span>{tr("subtotal")}</span><span>{peso(t.subtotal)}</span></div>
             {discountOn && <div className="flex justify-between"><span>{tr("discount")}</span><span>−{peso(t.discount)}</span></div>}
-            {taxOn && <div className="flex justify-between"><span>{tr("vatRateLabel", { rate: vatPercent(vatRate) })}</span><span>{peso(t.tax)}</span></div>}
+            {taxOn && <div className="flex justify-between"><span>{tr(vatIncluded ? "includesVatLabel" : "vatRateLabel", { rate: vatPercent(vatRate) })}</span><span>{peso(t.tax)}</span></div>}
           </div>
           <div className="mt-10">
             <p className="text-sm uppercase tracking-widest text-shell-muted">{tr("amountDue")}</p>

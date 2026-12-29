@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useT } from "@/lib/i18n";
 import {
-  dayKey, isUnpaidOrder, orderPaymentBreakdown, peso, roundMoney, usePos,
+  dayKey, isUnpaidOrder, orderPaymentBreakdown, peso, roundMoney, usePos, vatPercent,
   type Currency, type Order,
 } from "@/lib/pos-store";
 
@@ -94,6 +94,12 @@ export function HistoryPanel({ onClose }: { onClose: () => void }) {
                     </li>
                   ))}
                 </ul>
+                {(order.discount > 0 || order.tax > 0) && (
+                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground tabular">
+                    {order.discount > 0 && <span>{t("discount")}: −{peso(order.discount, orderCurrency)}</span>}
+                    {order.tax > 0 && <span>{t(order.taxIncluded ? "includesVatLabel" : "vatRateLabel", { rate: vatPercent(order.taxRate ?? 0) })}: {peso(order.tax, orderCurrency)}</span>}
+                  </div>
+                )}
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-2 text-sm">
                   <span className="text-muted-foreground">
                     {orderPaymentBreakdown(order).map((part) => `${tv(part.method)} ${peso(part.amount, orderCurrency)}`).join(" + ")}

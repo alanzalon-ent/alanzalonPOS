@@ -107,7 +107,7 @@ export function CheckoutModal({ total, orderToSettle, onClose }: { total?: numbe
               ))}
               <div className="my-2 border-t border-dashed" />
               {receipt.discount > 0 && <div className="flex justify-between text-muted-foreground"><span>{t("discount")}</span><span>−{peso(receipt.discount, receiptCurrency)}</span></div>}
-              {receipt.tax > 0 && <div className="flex justify-between text-muted-foreground"><span>{t("vatRateLabel", { rate: vatPercent(receipt.taxRate ?? TAX_RATE) })}</span><span>{peso(receipt.tax, receiptCurrency)}</span></div>}
+              {receipt.tax > 0 && <div className="flex justify-between text-muted-foreground"><span>{t(receipt.taxIncluded ? "includesVatLabel" : "vatRateLabel", { rate: vatPercent(receipt.taxRate ?? TAX_RATE) })}</span><span>{peso(receipt.tax, receiptCurrency)}</span></div>}
               <div className="flex justify-between font-bold"><span>{t("total")}</span><span>{peso(receipt.total, receiptCurrency)}</span></div>
               {receipt.payments && receipt.payments.length > 1 ? (
                 <div className="space-y-1 pt-1">

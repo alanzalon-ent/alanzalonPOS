@@ -62,7 +62,9 @@ export function computeShiftSummary(shift: Shift, orders: Order[]): ShiftSummary
   const cashIn = round2(shift.movements.filter((m) => m.type === "in").reduce((s, m) => s + m.amount, 0));
   const cashOut = round2(shift.movements.filter((m) => m.type === "out").reduce((s, m) => s + m.amount, 0));
   const expectedCash = round2(shift.openingFloat + cashSales + cashIn - cashOut);
-  const grossSales = round2(shiftOrders.reduce((s, o) => s + o.subtotal, 0));
+  // Gross is pre-discount, pre-tax: for VAT-inclusive orders the recorded
+  // subtotal already contains VAT, so strip it out instead of double-counting.
+  const grossSales = round2(shiftOrders.reduce((s, o) => s + (o.taxIncluded && o.tax > 0 && o.taxRate ? o.subtotal / (1 + o.taxRate) : o.subtotal), 0));
   const totalDiscount = round2(shiftOrders.reduce((s, o) => s + o.discount, 0));
   const totalTax = round2(shiftOrders.reduce((s, o) => s + o.tax, 0));
   const totalSales = round2(shiftOrders.reduce((s, o) => s + o.total, 0));

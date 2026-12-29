@@ -202,6 +202,13 @@ function SettingsForm() {
         <Button type="button" variant={vatPct === "12" ? "default" : "outline"} size="sm" onClick={() => { setVatPct("12"); setSaved(false); }}>{t("vatPhPreset")}</Button>
         <Button type="button" variant={vatPct === "15" ? "default" : "outline"} size="sm" onClick={() => { setVatPct("15"); setSaved(false); }}>{t("vatSaPreset")}</Button>
       </div>
+      <div className="flex items-center justify-between gap-4 pt-2">
+        <div>
+          <label htmlFor="vat-included" className="text-sm font-medium">{t("pricesIncludeVat")}</label>
+          <p className="mt-0.5 text-xs text-muted-foreground">{t("pricesIncludeVatHint")}</p>
+        </div>
+        <Switch id="vat-included" checked={draft.vatIncluded === true} onCheckedChange={(vatIncluded) => { setDraft({ ...draft, vatIncluded }); setSaved(false); }} />
+      </div>
     </div>
     <div className="space-y-3"><h3 className="text-sm font-semibold">{t("paymentOptions")}</h3>{draft.paymentOptions.map((option, i) => <div key={i} className="flex gap-2"><Input dir="auto" aria-label={t("paymentOption", { n: i + 1 })} value={option} maxLength={40} onChange={(e) => { setDraft({ ...draft, paymentOptions: draft.paymentOptions.map((p, j) => j === i ? e.target.value : p) }); setSaved(false); }} /><Button type="button" variant="ghost" size="icon" aria-label={t("removePaymentOption", { n: i + 1 })} title={t("removePaymentOption", { n: i + 1 })} onClick={() => { setDraft({ ...draft, paymentOptions: draft.paymentOptions.filter((_, j) => j !== i) }); setSaved(false); }}><Trash2 /></Button></div>)}<Button type="button" variant="outline" onClick={() => { setDraft({ ...draft, paymentOptions: [...draft.paymentOptions, ""] }); setSaved(false); }}><Plus />{t("addPaymentOption")}</Button></div>
     <div className="space-y-3 border-t pt-4">

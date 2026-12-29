@@ -22,7 +22,7 @@ export const isCurrency = (v: unknown): v is Currency => CURRENCIES.some((c) => 
 export type Language = "en" | "ar";
 export const isLanguage = (v: unknown): v is Language => v === "en" || v === "ar";
 export interface StoreDetails { name: string; owner: string; logo: string; address: string; contact: string; instagram: string; }
-export interface PosSettings { itemDiscounts: boolean; currency: Currency; paymentOptions: string[]; vatRate?: number; specialRequests?: SpecialRequestPreset[]; }
+export interface PosSettings { itemDiscounts: boolean; currency: Currency; paymentOptions: string[]; vatRate?: number; /** true = menu prices already include VAT; false/undefined = VAT added on top (default, legacy behavior). */ vatIncluded?: boolean; specialRequests?: SpecialRequestPreset[]; }
 export interface PersonRecord { id: string; name: string; contact: string; }
 export interface OrderLine { name: string; qty: number; price: number; productId?: string; category?: Category; addons?: SpecialRequestPreset[]; note?: string; }
 export type OrderStatus = "Pending" | "Ready" | "Done";
@@ -32,7 +32,7 @@ export const normalizeOrderStatus = (value: unknown): OrderStatus =>
 export interface Order {
   id: string; number: number; lines: OrderLine[];
   orderType?: OrderType | null; pagerNumber?: string;
-  subtotal: number; discount: number; tax: number; taxRate?: number; total: number;
+  subtotal: number; discount: number; tax: number; taxRate?: number; /** Recorded at sale time: true if prices already included VAT. Legacy orders: undefined = added on top. */ taxIncluded?: boolean; total: number;
   method: PaymentMethod; tendered: number; change: number;
   payments?: PaymentSplit[];
   paymentStatus?: PaymentStatus; paidAt?: number;
@@ -78,7 +78,7 @@ export interface State {
 }
 const initialState: State = { products: seedProducts, cart: [], orders: [], held: [], discountOn: false, taxOn: true, connected: true, nextNumber: 101,
   store: { name: "Your Store", owner: "", logo: "", address: "", contact: "", instagram: "" },
-  settings: { itemDiscounts: true, currency: "PHP", paymentOptions: ["Cash", "GCash", "Card"], vatRate: TAX_RATE, specialRequests: defaultSpecialRequests },
+  settings: { itemDiscounts: true, currency: "PHP", paymentOptions: ["Cash", "GCash", "Card"], vatRate: TAX_RATE, vatIncluded: false, specialRequests: defaultSpecialRequests },
   staff: [], customers: [], closedDays: [], storageError: false, orderType: null, pagerNumber: "", language: "en",
   activeShift: null, shifts: [],
 };
@@ -106,7 +106,7 @@ export function restoreLocalPos() {
   pos.hydrate();
   listeners.forEach((l) => l());
 }
-export function emptyPosState(): State { return { ...initialState, products: [], settings: { ...initialState.settings, currency: "SAR", vatRate: SAUDI_VAT_RATE, paymentOptions: ["Cash", "Card", "mada"], specialRequests: [] } }; }
+export function emptyPosState(): State { return { ...initialState, products: [], settings: { ...initialState.settings, currency: "SAR", vatRate: SAUDI_VAT_RATE, vatIncluded: false, paymentOptions: ["Cash", "Card", "mada"], specialRequests: [] } }; }
 
 export function parsePosSnapshot(raw: string | null): Partial<State> | null {
   if (!raw) return null;
@@ -117,6 +117,7 @@ export function parsePosSnapshot(raw: string | null): Partial<State> | null {
     currency: isCurrency(saved.settings.currency) ? saved.settings.currency : "PHP",
     paymentOptions: saved.settings.paymentOptions,
     vatRate: getVatRate(saved.settings),
+    vatIncluded: saved.settings.vatIncluded === true,
     specialRequests: Array.isArray(saved.settings.specialRequests)
       ? saved.settings.specialRequests.filter((r): r is SpecialRequestPreset => Boolean(r && typeof r.id === "string" && typeof r.label === "string" && typeof r.price === "number" && r.price >= 0))
       : defaultSpecialRequests,
@@ -164,6 +165,7 @@ export function usePos<T>(sel: (s: State) => T): T {
 export const getVatRate = (settings: Pick<PosSettings, "vatRate"> = state.settings) =>
   typeof settings.vatRate === "number" && Number.isFinite(settings.vatRate) && settings.vatRate >= 0 && settings.vatRate <= 1 ? settings.vatRate : TAX_RATE;
 export const vatPercent = (rate: number) => Math.round(rate * 10000) / 100;
+export const getVatIncluded = (settings: Pick<PosSettings, "vatIncluded"> = state.settings) => settings.vatIncluded === true;
 export const getSpecialRequests = (settings: Pick<PosSettings, "specialRequests"> = state.settings): SpecialRequestPreset[] =>
   Array.isArray(settings.specialRequests) ? settings.specialRequests : defaultSpecialRequests;
 export const lineAddonTotal = (addons?: SpecialRequestPreset[]) => addons?.reduce((s, a) => s + a.price, 0) ?? 0;
@@ -210,12 +212,36 @@ export function paymentsByMethod(orders: Order[]): { method: string; amount: num
   return Array.from(totals, ([method, amount]) => ({ method, amount }));
 }
 
-export function computeTotals(cart: CartLine[], discountOn: boolean, taxOn: boolean, vatRate: number = TAX_RATE) {
+/**
+ * Order of operations (both VAT modes): menu subtotal -> senior/PWD discount
+ * (20% of subtotal) -> VAT.
+ * - VAT excluded (default): VAT is added on top of the discounted subtotal.
+ * - VAT included: menu prices are final, so the discounted amount IS the
+ *   total and the VAT portion is extracted from it: total - total/(1+rate).
+ * `net` is the VAT-exclusive amount after discount (total - tax).
+ */
+export function computeTotals(cart: CartLine[], discountOn: boolean, taxOn: boolean, vatRate: number = TAX_RATE, vatIncluded = false) {
   const subtotal = cart.reduce((s, l) => s + lineUnitPrice(l) * l.qty, 0);
   const discount = discountOn ? subtotal * DISCOUNT_RATE : 0;
-  const tax = taxOn ? (subtotal - discount) * vatRate : 0;
-  const total = Math.round((subtotal - discount + tax) * 100) / 100;
-  return { subtotal, discount, tax, total, items: cart.reduce((s, l) => s + l.qty, 0) };
+  const discounted = subtotal - discount;
+  let tax = 0;
+  let total: number;
+  if (taxOn && vatIncluded) {
+    total = roundMoney(discounted);
+    tax = vatRate > 0 ? roundMoney(total - total / (1 + vatRate)) : 0;
+  } else {
+    tax = taxOn ? discounted * vatRate : 0;
+    total = roundMoney(discounted + tax);
+  }
+  return { subtotal, discount, tax, net: roundMoney(total - tax), total, items: cart.reduce((s, l) => s + l.qty, 0) };
+}
+
+/** Pre-discount, pre-tax (net) subtotal of a recorded order, for gross-sales reports. */
+export function orderNetSubtotal(order: Pick<Order, "subtotal" | "tax" | "taxRate" | "taxIncluded">): number {
+  if (order.taxIncluded && order.tax > 0 && order.taxRate && order.taxRate > 0) {
+    return roundMoney(order.subtotal / (1 + order.taxRate));
+  }
+  return order.subtotal;
 }
 
 export const peso = (n: number, currency: Currency = state.settings.currency) => {
@@ -227,7 +253,7 @@ export const dayKey = (date: Date) => `${date.getFullYear()}-${String(date.getMo
 export function salesForDate(orders: Order[], date: Date) {
   // Unpaid advance orders are excluded from sales reports until payment is collected.
   const transactions = orders.filter((o) => !isUnpaidOrder(o) && dayKey(new Date(o.paidAt ?? o.createdAt)) === dayKey(date));
-  return { transactions, count: transactions.length, gross: transactions.reduce((s, o) => s + o.subtotal, 0), net: transactions.reduce((s, o) => s + o.total, 0) };
+  return { transactions, count: transactions.length, gross: roundMoney(transactions.reduce((s, o) => s + orderNetSubtotal(o), 0)), net: transactions.reduce((s, o) => s + o.total, 0) };
 }
 
 export const pos = {
@@ -247,6 +273,7 @@ export const pos = {
       ...settings,
       currency: isCurrency(settings.currency) ? settings.currency : state.settings.currency,
       vatRate: getVatRate(settings.vatRate !== undefined ? settings : state.settings),
+      vatIncluded: settings.vatIncluded !== undefined ? settings.vatIncluded === true : getVatIncluded(state.settings),
       specialRequests: Array.isArray(settings.specialRequests) ? settings.specialRequests : getSpecialRequests(state.settings),
     };
     set({ settings: merged, discountOn: merged.itemDiscounts && state.discountOn });
@@ -314,7 +341,8 @@ export const pos = {
   checkout(method: PaymentMethod, tendered: number, payments?: PaymentSplit[]): Order {
     if (!isOrderType(state.orderType)) throw new Error("Select an order type before checkout.");
     const vatRate = getVatRate();
-    const t = computeTotals(state.cart, state.discountOn, state.taxOn, vatRate);
+    const vatIncluded = getVatIncluded();
+    const t = computeTotals(state.cart, state.discountOn, state.taxOn, vatRate, vatIncluded);
     const split = payments && payments.length > 0 ? normalizeSplitPayments(t.total, payments) : null;
     const order: Order = {
       id: crypto.randomUUID(), number: state.nextNumber,
@@ -324,7 +352,7 @@ export const pos = {
         ...(l.note?.trim() ? { note: l.note.trim() } : {}),
       })),
       orderType: state.orderType, ...(state.pagerNumber.trim() ? { pagerNumber: state.pagerNumber.trim() } : {}),
-      subtotal: t.subtotal, discount: t.discount, tax: t.tax, taxRate: vatRate, total: t.total,
+      subtotal: t.subtotal, discount: t.discount, tax: t.tax, taxRate: vatRate, taxIncluded: vatIncluded, total: t.total,
       method: split ? split.method : method,
       tendered: split ? split.tendered : (method.toLowerCase() === "cash" ? tendered : t.total),
       change: split ? split.change : (method.toLowerCase() === "cash" ? roundMoney(Math.max(0, tendered - t.total)) : 0),
@@ -344,7 +372,8 @@ export const pos = {
     if (!state.cart.length) throw new Error("Add items before sending to kitchen.");
     if (!isOrderType(state.orderType)) throw new Error("Select an order type before sending to kitchen.");
     const vatRate = getVatRate();
-    const t = computeTotals(state.cart, state.discountOn, state.taxOn, vatRate);
+    const vatIncluded = getVatIncluded();
+    const t = computeTotals(state.cart, state.discountOn, state.taxOn, vatRate, vatIncluded);
     const order: Order = {
       id: crypto.randomUUID(), number: state.nextNumber,
       lines: state.cart.map((l) => ({
@@ -353,7 +382,7 @@ export const pos = {
         ...(l.note?.trim() ? { note: l.note.trim() } : {}),
       })),
       orderType: state.orderType, ...(state.pagerNumber.trim() ? { pagerNumber: state.pagerNumber.trim() } : {}),
-      subtotal: t.subtotal, discount: t.discount, tax: t.tax, taxRate: vatRate, total: t.total,
+      subtotal: t.subtotal, discount: t.discount, tax: t.tax, taxRate: vatRate, taxIncluded: vatIncluded, total: t.total,
       method: "Unpaid", tendered: 0, change: 0, paymentStatus: "Unpaid",
       status: "Pending", createdAt: Date.now(), currency: state.settings.currency,
     };

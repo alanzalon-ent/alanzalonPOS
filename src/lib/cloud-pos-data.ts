@@ -2,6 +2,7 @@ import type { Database } from "@/integrations/supabase/types";
 import {
   emptyPosState,
   getSpecialRequests,
+  getVatIncluded,
   getVatRate,
   isCurrency,
   isOrderType,
@@ -68,6 +69,7 @@ export function orderToCloud(order: Order): Record<string, unknown> {
     discount: order.discount,
     tax: order.tax,
     tax_rate: order.taxRate ?? null,
+    tax_included: order.taxIncluded === true,
     total: order.total,
     currency: order.currency ?? "PHP",
     method: order.method,
@@ -106,6 +108,7 @@ export function settingsToCloud(state: Pick<State, "settings" | "store">): Recor
   return {
     // pos_settings.vat_rate is stored as a percent (15 = 15%).
     vat_rate: Math.round(getVatRate(state.settings) * 10000) / 100,
+    vat_included: getVatIncluded(state.settings),
     item_discounts: state.settings.itemDiscounts,
     payment_options: state.settings.paymentOptions,
     special_requests: getSpecialRequests(state.settings),
@@ -229,6 +232,7 @@ function orderFromCloud(row: OrderRow): Order {
     discount: Number(row.discount),
     tax: Number(row.tax),
     ...(row.tax_rate !== null ? { taxRate: Number(row.tax_rate) } : {}),
+    taxIncluded: (row as { tax_included?: boolean | null }).tax_included === true,
     total: Number(row.total),
     method: row.method ?? (row.payment_status === "Unpaid" ? "Unpaid" : "Cash"),
     tendered: Number(row.tendered),
@@ -272,6 +276,7 @@ export function cloudRowsToSnapshot(input: CloudSnapshotInput): Partial<State> {
     paymentOptions,
     // DB stores vat_rate as a percent; convert back to a fraction.
     vatRate: getVatRate(input.settings ? { vatRate: input.settings.vat_rate > 1 ? input.settings.vat_rate / 100 : input.settings.vat_rate } : {}),
+    vatIncluded: (input.settings as { vat_included?: boolean | null } | null)?.vat_included === true,
     specialRequests: Array.isArray(input.settings?.special_requests)
       ? getSpecialRequests({ specialRequests: input.settings.special_requests as unknown as SpecialRequestPreset[] })
       : getSpecialRequests(defaults.settings),
