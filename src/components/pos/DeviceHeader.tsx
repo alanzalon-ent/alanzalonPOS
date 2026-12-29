@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useCloudPos } from "./CloudPosProvider";
+import { AppLogo } from "./AppLogo";
 import { readSavedDevice } from "@/lib/device";
 import { useT, type TKey } from "@/lib/i18n";
 import { usePos, validAdminPin } from "@/lib/pos-store";
@@ -24,12 +25,10 @@ export function DeviceHeader({ labelKey, label }: { labelKey?: TKey; label?: str
   const store = usePos((s) => s.store);
   const { user, business, signOut } = useCloudPos();
   const device = user && business ? readSavedDevice(user.id, business.id) : null;
-  const [logoFailed, setLogoFailed] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
-  useEffect(() => { setLogoFailed(false); }, [store.logo]);
 
   const closePin = () => { setPinOpen(false); setPin(""); setError(""); };
 
@@ -37,11 +36,7 @@ export function DeviceHeader({ labelKey, label }: { labelKey?: TKey; label?: str
     <header className="sticky top-0 z-30 bg-shell text-shell-foreground">
       <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 md:px-5 md:py-3">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          {store.logo && !logoFailed
-            ? <img src={store.logo} alt={`${store.name} logo`} className="size-10 shrink-0 rounded-lg bg-card object-contain md:size-12" onError={() => setLogoFailed(true)} />
-            : <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary md:size-12 font-display text-sm font-bold text-primary-foreground">
-                {(store.name || "A").charAt(0).toUpperCase()}
-              </div>}
+          <AppLogo />
           <div className="min-w-0 leading-tight">
             <div className="truncate font-display text-sm font-semibold sm:text-base md:text-lg">{store.name}</div>
             <div className="text-[10px] text-shell-muted">{label ?? (labelKey ? t(labelKey) : "")}</div>

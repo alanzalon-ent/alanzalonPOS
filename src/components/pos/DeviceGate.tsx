@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCloudPos } from "./CloudPosProvider";
+import { AppLogo } from "./AppLogo";
 import { localDataSummary } from "@/lib/cloud-pos-data";
 import {
   allowedDevices,
@@ -35,7 +36,8 @@ function Centered({ children }: { children: ReactNode }) {
 
 function Loading({ message }: { message: string }) {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4">
+      <AppLogo className="size-28 rounded-2xl bg-card object-contain md:size-36" />
       <p className="text-sm text-muted-foreground">{message}</p>
     </div>
   );

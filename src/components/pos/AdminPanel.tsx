@@ -198,6 +198,13 @@ function SettingsForm() {
   }
   return <form className="max-w-lg space-y-6" onSubmit={submit}>
     <div className="flex items-center justify-between border-b pb-4"><label htmlFor="discount-enabled" className="text-sm font-medium">{t("itemDiscounts")}</label><Switch id="discount-enabled" checked={draft.itemDiscounts} onCheckedChange={(itemDiscounts) => { setDraft({ ...draft, itemDiscounts }); setSaved(false); }} /></div>
+    <div className="flex items-center justify-between gap-4 border-b pb-4">
+      <div>
+        <label htmlFor="store-logo-as-app-logo" className="text-sm font-medium">{t("useStoreLogoAsAppLogo")}</label>
+        <p className="mt-0.5 text-xs text-muted-foreground">{t("useStoreLogoAsAppLogoHint")}</p>
+      </div>
+      <Switch id="store-logo-as-app-logo" checked={draft.useStoreLogoAsAppLogo === true} onCheckedChange={(useStoreLogoAsAppLogo) => { setDraft({ ...draft, useStoreLogoAsAppLogo }); setSaved(false); }} />
+    </div>
     <label className="block space-y-2 text-sm font-medium">{t("currency")}<Select dir={dir} value={draft.currency} onValueChange={(currency: Currency) => { setDraft({ ...draft, currency }); setSaved(false); }}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent><SelectItem value="PHP">PHP / ₱</SelectItem><SelectItem value="USD">USD / $</SelectItem><SelectItem value="SAR">SAR / ﷼</SelectItem></SelectContent></Select></label>
     <div className="space-y-2 border-b pb-4">
       <label htmlFor="vat-rate" className="block text-sm font-medium">{t("vatRateSetting")}</label>

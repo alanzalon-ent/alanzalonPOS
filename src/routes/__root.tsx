@@ -14,6 +14,7 @@ import appCss from "../styles.css?url";
 import { useSession } from "../lib/auth";
 import { CloudPosProvider } from "../components/pos/CloudPosProvider";
 import { DeviceGate } from "../components/pos/DeviceGate";
+import { AppLogo } from "../components/pos/AppLogo";
 import { Toaster } from "../components/ui/sonner";
 
 function NotFoundComponent() {
@@ -100,6 +101,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@600;700&family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap" },
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/alanzalon-enterprise-logo.png", type: "image/png" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
     ],
   }),
   shellComponent: RootShell,
@@ -137,7 +140,8 @@ function RootComponent() {
 
   if (loading || (!session && pathname !== "/login")) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4">
+        <AppLogo className="size-28 rounded-2xl bg-card object-contain md:size-36" />
         <p className="text-sm text-muted-foreground">Loading…</p>
       </div>
     );

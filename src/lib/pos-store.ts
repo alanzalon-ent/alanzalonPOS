@@ -22,7 +22,7 @@ export const isCurrency = (v: unknown): v is Currency => CURRENCIES.some((c) => 
 export type Language = "en" | "ar";
 export const isLanguage = (v: unknown): v is Language => v === "en" || v === "ar";
 export interface StoreDetails { name: string; owner: string; logo: string; address: string; contact: string; instagram: string; }
-export interface PosSettings { itemDiscounts: boolean; currency: Currency; paymentOptions: string[]; vatRate?: number; /** true = menu prices already include VAT; false/undefined = VAT added on top (default, legacy behavior). */ vatIncluded?: boolean; specialRequests?: SpecialRequestPreset[]; /** Client-configured preparation stations. Undefined = defaults (Bar/Kitchen); [] = client deleted every station. */ stations?: StationConfig[]; }
+export interface PosSettings { itemDiscounts: boolean; currency: Currency; paymentOptions: string[]; vatRate?: number; /** true = menu prices already include VAT; false/undefined = VAT added on top (default, legacy behavior). */ vatIncluded?: boolean; specialRequests?: SpecialRequestPreset[]; /** Client-configured preparation stations. Undefined = defaults (Bar/Kitchen); [] = client deleted every station. */ stations?: StationConfig[]; /** true = uploaded store logo also becomes the in-app logo (headers/login/loading). Android launcher icon stays the bundled default. */ useStoreLogoAsAppLogo?: boolean; }
 /**
  * A client-configured preparation station (e.g. Bar, Kitchen, Grill).
  * The client toggles products On/Off in Admin -> Stations; only On
@@ -140,7 +140,7 @@ export interface State {
 }
 const initialState: State = { products: seedProducts, cart: [], orders: [], held: [], discountOn: false, connected: true, nextNumber: 101,
   store: { name: "Your Store", owner: "", logo: "", address: "", contact: "", instagram: "" },
-  settings: { itemDiscounts: true, currency: "PHP", paymentOptions: ["Cash", "GCash", "Card"], vatRate: TAX_RATE, vatIncluded: false, specialRequests: defaultSpecialRequests, stations: defaultStations() },
+  settings: { itemDiscounts: true, currency: "PHP", paymentOptions: ["Cash", "GCash", "Card"], vatRate: TAX_RATE, vatIncluded: false, specialRequests: defaultSpecialRequests, stations: defaultStations(), useStoreLogoAsAppLogo: false },
   staff: [], customers: [], closedDays: [], storageError: false, orderType: null, pagerNumber: "", language: "en",
   activeShift: null, shifts: [],
 };
@@ -168,7 +168,7 @@ export function restoreLocalPos() {
   pos.hydrate();
   listeners.forEach((l) => l());
 }
-export function emptyPosState(): State { return { ...initialState, products: [], settings: { ...initialState.settings, currency: "SAR", vatRate: SAUDI_VAT_RATE, vatIncluded: false, paymentOptions: ["Cash", "Card", "mada"], specialRequests: [], stations: defaultStations() } }; }
+export function emptyPosState(): State { return { ...initialState, products: [], settings: { ...initialState.settings, currency: "SAR", vatRate: SAUDI_VAT_RATE, vatIncluded: false, paymentOptions: ["Cash", "Card", "mada"], specialRequests: [], stations: defaultStations(), useStoreLogoAsAppLogo: false } }; }
 
 export function parsePosSnapshot(raw: string | null): Partial<State> | null {
   if (!raw) return null;
@@ -184,6 +184,7 @@ export function parsePosSnapshot(raw: string | null): Partial<State> | null {
       ? saved.settings.specialRequests.filter((r): r is SpecialRequestPreset => Boolean(r && typeof r.id === "string" && typeof r.label === "string" && typeof r.price === "number" && r.price >= 0))
       : defaultSpecialRequests,
     stations: normalizeStations(saved.settings.stations) ?? defaultStations(),
+    useStoreLogoAsAppLogo: saved.settings.useStoreLogoAsAppLogo === true,
   };
   return {
     ...saved,
@@ -240,6 +241,23 @@ export const getSpecialRequests = (settings: Pick<PosSettings, "specialRequests"
 /** Configured stations; defaults until the client saves their own list. */
 export const getStations = (settings: Pick<PosSettings, "stations"> = state.settings): StationConfig[] =>
   normalizeStations(settings.stations) ?? defaultStations();
+/** Bundled Alanzalon Enterprise logo: default app branding everywhere. */
+export const DEFAULT_APP_LOGO = "/alanzalon-enterprise-logo.png";
+export const getUseStoreLogoAsAppLogo = (settings: Pick<PosSettings, "useStoreLogoAsAppLogo"> = state.settings) =>
+  settings.useStoreLogoAsAppLogo === true;
+/**
+ * Logo shown on in-app branding surfaces (login, Cashier/station/customer
+ * headers, loading screens). Toggle ON + uploaded store logo = that logo;
+ * otherwise the bundled Alanzalon Enterprise default. Note: the Android
+ * launcher icon is bundled in the APK and cannot change from an upload.
+ */
+export function appLogoSrc(
+  settings: Pick<PosSettings, "useStoreLogoAsAppLogo"> = state.settings,
+  store: Pick<StoreDetails, "logo"> = state.store,
+): string {
+  const uploaded = typeof store.logo === "string" ? store.logo.trim() : "";
+  return getUseStoreLogoAsAppLogo(settings) && uploaded ? uploaded : DEFAULT_APP_LOGO;
+}
 /** Merge the stationDone map with legacy bar/kitchen timestamps. */
 export function normalizeStationDone(order: Pick<Order, "stationDone" | "barDoneAt" | "kitchenDoneAt">): Record<string, number> {
   const done: Record<string, number> = {};
@@ -443,6 +461,7 @@ export const pos = {
       vatIncluded: settings.vatIncluded !== undefined ? settings.vatIncluded === true : getVatIncluded(state.settings),
       specialRequests: Array.isArray(settings.specialRequests) ? settings.specialRequests : getSpecialRequests(state.settings),
       stations: settings.stations !== undefined ? (normalizeStations(settings.stations) ?? []) : getStations(state.settings),
+      useStoreLogoAsAppLogo: settings.useStoreLogoAsAppLogo !== undefined ? settings.useStoreLogoAsAppLogo === true : state.settings.useStoreLogoAsAppLogo === true,
     };
     set({ settings: merged, discountOn: merged.itemDiscounts && state.discountOn });
   },

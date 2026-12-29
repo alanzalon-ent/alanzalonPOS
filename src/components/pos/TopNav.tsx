@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AdminPanel } from "./AdminPanel";
+import { AppLogo } from "./AppLogo";
 import { ReportsPanel } from "./ReportsPanel";
 import { ShiftModal } from "./ShiftModal";
 import { HistoryPanel } from "./HistoryPanel";
@@ -21,17 +22,15 @@ export function TopNav() {
   const store = usePos((s) => s.store);
   const activeShift = usePos((s) => s.activeShift);
   const storageError = usePos((s) => s.storageError);
-  const [logoFailed, setLogoFailed] = useState(false);
   const { t, lang, dir } = useT();
   useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = dir; }, [lang, dir]);
   useEffect(() => { pos.hydrate(); }, []);
-  useEffect(() => { setLogoFailed(false); }, [store.logo]);
   const connected = usePos((s) => s.connected);
   return (
     <header className="sticky top-0 z-30 bg-shell text-shell-foreground">
       <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 md:px-5 md:py-3">
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          {store.logo && !logoFailed ? <img src={store.logo} alt={`${store.name} logo`} className="size-10 shrink-0 rounded-lg bg-card object-contain md:size-12" onError={() => setLogoFailed(true)} /> : <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary md:size-12 font-display text-sm font-bold text-primary-foreground">{store.name.charAt(0).toUpperCase()}</div>}
+          <AppLogo />
           <div className="min-w-0 leading-tight">
             <div className="truncate font-display text-sm font-semibold sm:text-base md:text-lg">{store.name}</div>
             <div className="mt-1 text-[10px] text-shell-muted">{t("by")} <bdi className="font-semibold text-shell-foreground">Alanzalon Enterprise</bdi></div>

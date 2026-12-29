@@ -123,7 +123,9 @@ export function settingsToCloud(state: Pick<State, "settings" | "store">): Recor
     payment_options: state.settings.paymentOptions,
     special_requests: getSpecialRequests(state.settings),
     stations: getStations(state.settings),
-    store_details: state.store,
+    // useStoreLogoAsAppLogo rides inside the existing store_details jsonb,
+    // so the toggle syncs to every device without a schema migration.
+    store_details: { ...state.store, useStoreLogoAsAppLogo: state.settings.useStoreLogoAsAppLogo === true },
     currency: state.settings.currency,
   };
 }
@@ -318,6 +320,7 @@ export function cloudRowsToSnapshot(input: CloudSnapshotInput): Partial<State> {
     // an explicit [] means the client deleted every station.
     stations: normalizeStations((input.settings as { stations?: unknown } | null)?.stations)
       ?? getStations(defaults.settings),
+    useStoreLogoAsAppLogo: details["useStoreLogoAsAppLogo"] === true,
   };
   const orders = input.orders.map(orderFromCloud);
   const movementsByShift = new Map<string, MovementRow[]>();

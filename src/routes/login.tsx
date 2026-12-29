@@ -4,6 +4,8 @@ import { signIn, signUp, useSession } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AppLogo } from "@/components/pos/AppLogo";
+import { pos } from "@/lib/pos-store";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
@@ -25,6 +27,7 @@ function Login() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => { pos.hydrate(); }, []);
   useEffect(() => {
     if (!loading && session) navigate({ to: "/" });
   }, [loading, session, navigate]);
@@ -58,9 +61,7 @@ function Login() {
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="w-full max-w-sm rounded-2xl border bg-card p-8 md:max-w-md md:p-10 shadow-sm">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-orange-500 text-xl font-bold text-white">
-            A
-          </div>
+          <AppLogo className="mx-auto mb-3 size-24 rounded-xl bg-card object-contain md:size-28" />
           <h1 className="text-xl font-semibold">Alanzalon Enterprise POS</h1>
           <p className="text-sm text-muted-foreground">
             {mode === "signin" ? "Sign in to continue" : "Create your account"}
