@@ -1,7 +1,11 @@
 import type { BusinessRole } from "./cloud-pos-data";
 import {
   dayKey,
+  defaultStations,
+  getStations,
   isStationDone,
+  lineMatchesStation,
+  normalizeOrderStatus,
   orderLineCategory,
   orderStations,
   stationDoneAt,
@@ -9,7 +13,7 @@ import {
   type Order,
   type OrderLine,
   type Product,
-  type StationKey,
+  type StationConfig,
 } from "./pos-store";
 
 /**
@@ -18,35 +22,46 @@ import {
  * cashier device, and those are a later phase).
  *
  * Cashier Display is the main device and carries all admin access.
- * Bar / Kitchen / Customer displays are locked to their own page.
+ * Customer display and each client-configured station display are
+ * locked to their own page. A station device choice is stored as
+ * "station:<stationId>"; legacy choices "bar"/"kitchen" still resolve
+ * to the default Bar/Kitchen stations.
  */
-export type DeviceKind = "cashier" | "bar" | "kitchen" | "customer";
-export type StationKind = "bar" | "kitchen" | "all";
+export type DeviceKind = "cashier" | "customer" | `station:${string}`;
+/** A station id, or "all" for the cashier's Active Orders view. */
+export type StationKind = string;
 
-export const DEVICE_KINDS: DeviceKind[] = ["cashier", "bar", "kitchen", "customer"];
+export const stationDevice = (stationId: string): DeviceKind => `station:${stationId}`;
+export const deviceStationId = (device: DeviceKind): string | null =>
+  device.startsWith("station:") ? device.slice("station:".length) : null;
 
 export const isDeviceKind = (value: unknown): value is DeviceKind =>
-  typeof value === "string" && (DEVICE_KINDS as string[]).includes(value);
+  value === "cashier" || value === "customer" ||
+  (typeof value === "string" && value.startsWith("station:") && value.length > "station:".length);
+
+/** Parse a saved device choice, mapping legacy "bar"/"kitchen" values. */
+export function parseDeviceChoice(value: unknown): DeviceKind | null {
+  if (value === "bar" || value === "kitchen") return stationDevice(value);
+  return isDeviceKind(value) ? value : null;
+}
 
 export function devicePath(device: DeviceKind): string {
-  switch (device) {
-    case "cashier": return "/";
-    case "bar": return "/bar";
-    case "kitchen": return "/kitchen";
-    case "customer": return "/display";
-  }
+  if (device === "cashier") return "/";
+  if (device === "customer") return "/display";
+  return `/station/${encodeURIComponent(deviceStationId(device) ?? "")}`;
 }
 
 /** Which display devices an account role may choose after login. */
-export function allowedDevices(role: BusinessRole): DeviceKind[] {
+export function allowedDevices(role: BusinessRole, stations: StationConfig[] = defaultStations()): DeviceKind[] {
+  const stationDevices = stations.map((s) => stationDevice(s.id));
   switch (role) {
     case "owner":
     case "admin":
-      return ["cashier", "bar", "kitchen", "customer"];
+      return ["cashier", ...stationDevices, "customer"];
     case "cashier":
       return ["cashier", "customer"];
     case "barista":
-      return ["bar", "kitchen", "customer"];
+      return [...stationDevices, "customer"];
   }
 }
 
@@ -54,11 +69,14 @@ export function allowedDevices(role: BusinessRole): DeviceKind[] {
  * Pages a chosen device may open. The cashier main device may open every
  * page (it is the admin device); the other displays are locked to their
  * own page plus the device picker (so staff can switch / log out).
+ * Legacy /bar and /kitchen URLs still work for the default stations.
  */
 export function deviceAllowsPath(device: DeviceKind, pathname: string): boolean {
   if (pathname === "/device" || pathname === "/login") return true;
   if (device === "cashier") return true;
-  return pathname === devicePath(device);
+  if (pathname === devicePath(device)) return true;
+  const stationId = deviceStationId(device);
+  return (stationId === "bar" && pathname === "/bar") || (stationId === "kitchen" && pathname === "/kitchen");
 }
 
 export function deviceStorageKey(userId: string, businessId: string) {
@@ -68,8 +86,7 @@ export function deviceStorageKey(userId: string, businessId: string) {
 export function readSavedDevice(userId: string, businessId: string): DeviceKind | null {
   if (typeof window === "undefined") return null;
   try {
-    const value = localStorage.getItem(deviceStorageKey(userId, businessId));
-    return isDeviceKind(value) ? value : null;
+    return parseDeviceChoice(localStorage.getItem(deviceStorageKey(userId, businessId)));
   } catch {
     return null;
   }
@@ -83,34 +100,42 @@ export function saveDevice(userId: string, businessId: string, device: DeviceKin
   }
 }
 
-const BAR_CATEGORIES: Category[] = ["Coffee", "Non-Coffee"];
-const KITCHEN_CATEGORIES: Category[] = ["Pastries", "Meals"];
-// Retail lines appear on neither station: the cashier hands retail items
-// (beans, tumbler, ...) directly to the customer at the counter.
-
 /**
  * Resolve an order line's category. New orders carry `category` on the
  * line; older orders fall back to the product catalog by id, then by name.
- * Unresolved lines return null and are shown on the Bar display (safer
- * than hiding a drink nobody prepares).
  */
 export function lineCategory(line: OrderLine, products: Product[]): Category | null {
   return orderLineCategory(line, products);
 }
 
-export function stationLines(order: Order, products: Product[], station: StationKind): OrderLine[] {
+function resolveStation(
+  station: StationConfig | string,
+  stations: StationConfig[],
+): StationConfig | undefined {
+  return typeof station === "string" ? stations.find((s) => s.id === station) : station;
+}
+
+export function stationLines(
+  order: Order,
+  products: Product[],
+  station: StationConfig | "all" | string,
+  stations: StationConfig[] = getStations(),
+): OrderLine[] {
   if (station === "all") return order.lines;
-  return order.lines.filter((line) => {
-    const category = lineCategory(line, products);
-    if (station === "bar") return category === null || BAR_CATEGORIES.includes(category);
-    return category !== null && KITCHEN_CATEGORIES.includes(category);
-  });
+  const config = resolveStation(station, stations);
+  if (!config) return [];
+  return order.lines.filter((line) => lineMatchesStation(line, products, config, stations));
 }
 
 /** Orders that have at least one line for this station, lines filtered. */
-export function stationOrders(orders: Order[], products: Product[], station: StationKind) {
+export function stationOrders(
+  orders: Order[],
+  products: Product[],
+  station: StationConfig | "all" | string,
+  stations: StationConfig[] = getStations(),
+) {
   return orders
-    .map((order) => ({ order, lines: stationLines(order, products, station) }))
+    .map((order) => ({ order, lines: stationLines(order, products, station, stations) }))
     .filter((entry) => entry.lines.length > 0);
 }
 
@@ -119,16 +144,23 @@ const byOldestFirst = (a: Order, b: Order) => a.createdAt - b.createdAt || a.num
 /**
  * The station rail: unfinished tickets, oldest (next to make) at the left.
  * A ticket leaves the rail when its own station marks it ready, even if
- * the other station is still working on the same order.
+ * another station is still working on the same order.
  */
-export function stationRail(orders: Order[], products: Product[], station: StationKind) {
-  return stationOrders(orders, products, station)
+export function stationRail(
+  orders: Order[],
+  products: Product[],
+  station: StationConfig | "all" | string,
+  stations: StationConfig[] = getStations(),
+) {
+  const stationId = station === "all" ? "all" : resolveStation(station, stations)?.id;
+  if (!stationId) return [];
+  return stationOrders(orders, products, station, stations)
     .filter(({ order }) => {
-      if (station !== "all") return !isStationDone(order, station);
-      const stations = orderStations(order, products);
-      return stations.length
-        ? stations.some((s) => !isStationDone(order, s))
-        : order.status !== "Done";
+      if (stationId !== "all") return !isStationDone(order, stationId);
+      const needed = orderStations(order, products, stations);
+      return needed.length
+        ? needed.some((s) => !isStationDone(order, s))
+        : normalizeOrderStatus(order.status) !== "Done";
     })
     .sort((a, b) => byOldestFirst(a.order, b.order));
 }
@@ -147,16 +179,24 @@ export interface StationHistoryEntry {
 export function stationHistory(
   orders: Order[],
   products: Product[],
-  station: StationKind,
+  station: StationConfig | "all" | string,
   now: number = Date.now(),
+  stations: StationConfig[] = getStations(),
 ): StationHistoryEntry[] {
+  const stationId = station === "all" ? "all" : resolveStation(station, stations)?.id;
+  if (!stationId) return [];
   const today = dayKey(new Date(now));
-  return stationOrders(orders, products, station)
+  return stationOrders(orders, products, station, stations)
     .flatMap(({ order, lines }) => {
-      const found = station === "all" ? orderStations(order, products) : [station];
-      const stations: StationKey[] = found.length ? found : ["bar", "kitchen"];
-      if (!stations.every((s) => isStationDone(order, s))) return [];
-      const finishedAt = Math.max(...stations.map((s) => stationDoneAt(order, s) ?? 0));
+      const needed = stationId === "all" ? orderStations(order, products, stations) : [stationId];
+      if (!needed.length) {
+        // Lines match no station (e.g. Retail-only): finished via Active Orders.
+        if (normalizeOrderStatus(order.status) !== "Done") return [];
+        const finishedAt = order.paidAt ?? order.createdAt;
+        return dayKey(new Date(finishedAt)) === today ? [{ order, lines, finishedAt }] : [];
+      }
+      if (!needed.every((s) => isStationDone(order, s))) return [];
+      const finishedAt = Math.max(...needed.map((s) => stationDoneAt(order, s) ?? 0));
       return dayKey(new Date(finishedAt)) === today ? [{ order, lines, finishedAt }] : [];
     })
     .sort((a, b) => b.finishedAt - a.finishedAt || b.order.number - a.order.number);

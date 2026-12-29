@@ -8,11 +8,11 @@ import { useT, type TKey } from "@/lib/i18n";
 import { usePos } from "@/lib/pos-store";
 
 /**
- * Minimal header for Bar / Kitchen / Customer displays: store name and
+ * Minimal header for station / Customer displays: store name and
  * device label only — no prices, admin, reports, settings or inventory.
  * Switch device and Log out stay reachable for staff.
  */
-export function DeviceHeader({ labelKey }: { labelKey: TKey }) {
+export function DeviceHeader({ labelKey, label }: { labelKey?: TKey; label?: string }) {
   const navigate = useNavigate();
   const { t } = useT();
   const store = usePos((s) => s.store);
@@ -32,7 +32,7 @@ export function DeviceHeader({ labelKey }: { labelKey: TKey }) {
               </div>}
           <div className="min-w-0 leading-tight">
             <div className="truncate font-display text-sm font-semibold sm:text-base">{store.name}</div>
-            <div className="text-[10px] text-shell-muted">{t(labelKey)}</div>
+            <div className="text-[10px] text-shell-muted">{label ?? (labelKey ? t(labelKey) : "")}</div>
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">

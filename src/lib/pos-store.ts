@@ -22,7 +22,51 @@ export const isCurrency = (v: unknown): v is Currency => CURRENCIES.some((c) => 
 export type Language = "en" | "ar";
 export const isLanguage = (v: unknown): v is Language => v === "en" || v === "ar";
 export interface StoreDetails { name: string; owner: string; logo: string; address: string; contact: string; instagram: string; }
-export interface PosSettings { itemDiscounts: boolean; currency: Currency; paymentOptions: string[]; vatRate?: number; /** true = menu prices already include VAT; false/undefined = VAT added on top (default, legacy behavior). */ vatIncluded?: boolean; specialRequests?: SpecialRequestPreset[]; }
+export interface PosSettings { itemDiscounts: boolean; currency: Currency; paymentOptions: string[]; vatRate?: number; /** true = menu prices already include VAT; false/undefined = VAT added on top (default, legacy behavior). */ vatIncluded?: boolean; specialRequests?: SpecialRequestPreset[]; /** Client-configured preparation stations. Undefined = defaults (Bar/Kitchen); [] = client deleted every station. */ stations?: StationConfig[]; }
+/**
+ * A client-configured preparation station (e.g. Bar, Kitchen, Grill).
+ * Lines appear here when their category is selected, or when the product
+ * is explicitly included; explicitly excluded products never appear.
+ */
+export interface StationConfig {
+  id: string;
+  name: string;
+  categories: Category[];
+  /** Product ids that always appear here, whatever their category. */
+  productIds: string[];
+  /** Product ids that never appear here, even if their category matches. */
+  excludedProductIds: string[];
+}
+export const CATEGORIES: Category[] = ["Coffee", "Non-Coffee", "Pastries", "Meals", "Retail"];
+/** Defaults for existing/new businesses; stable ids keep legacy timestamps mapped. */
+export const defaultStations = (): StationConfig[] => [
+  { id: "bar", name: "Bar", categories: ["Coffee", "Non-Coffee"], productIds: [], excludedProductIds: [] },
+  { id: "kitchen", name: "Kitchen", categories: ["Pastries", "Meals"], productIds: [], excludedProductIds: [] },
+];
+const cleanIds = (value: unknown): string[] =>
+  Array.isArray(value) ? [...new Set(value.filter((v): v is string => typeof v === "string" && v.length > 0))] : [];
+/** Sanitize station config from storage/cloud; invalid entries are dropped. */
+export function normalizeStations(value: unknown): StationConfig[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const seen = new Set<string>();
+  const stations: StationConfig[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object") continue;
+    const r = raw as Partial<StationConfig>;
+    const id = typeof r.id === "string" ? r.id.trim() : "";
+    const name = typeof r.name === "string" ? r.name.trim() : "";
+    if (!id || !name || seen.has(id)) continue;
+    seen.add(id);
+    stations.push({
+      id,
+      name,
+      categories: Array.isArray(r.categories) ? CATEGORIES.filter((c) => r.categories!.includes(c)) : [],
+      productIds: cleanIds(r.productIds),
+      excludedProductIds: cleanIds(r.excludedProductIds),
+    });
+  }
+  return stations;
+}
 export interface PersonRecord { id: string; name: string; contact: string; }
 export interface OrderLine { name: string; qty: number; price: number; productId?: string; category?: Category; addons?: SpecialRequestPreset[]; note?: string; }
 export type OrderStatus = "Pending" | "Ready" | "Done";
@@ -32,8 +76,8 @@ export type OrderStatus = "Pending" | "Ready" | "Done";
  */
 export const normalizeOrderStatus = (value: unknown): OrderStatus =>
   value === "Done" ? "Done" : "Pending";
-/** Preparation stations with their own ticket rail. */
-export type StationKey = "bar" | "kitchen";
+/** A station id from StationConfig ("bar"/"kitchen" for the defaults). */
+export type StationKey = string;
 export interface Order {
   id: string; number: number; lines: OrderLine[];
   orderType?: OrderType | null; pagerNumber?: string;
@@ -51,6 +95,8 @@ export interface Order {
    * timestamp; they read as finished at paidAt/createdAt on both stations.
    */
   barDoneAt?: number | undefined; kitchenDoneAt?: number | undefined;
+  /** Canonical per-station completion map: station id -> finished-at ms. */
+  stationDone?: Record<string, number> | undefined;
 }
 export interface HeldOrder { id: string; lines: CartLine[]; at: number; orderType?: OrderType | null; pagerNumber?: string; }
 
@@ -91,7 +137,7 @@ export interface State {
 }
 const initialState: State = { products: seedProducts, cart: [], orders: [], held: [], discountOn: false, connected: true, nextNumber: 101,
   store: { name: "Your Store", owner: "", logo: "", address: "", contact: "", instagram: "" },
-  settings: { itemDiscounts: true, currency: "PHP", paymentOptions: ["Cash", "GCash", "Card"], vatRate: TAX_RATE, vatIncluded: false, specialRequests: defaultSpecialRequests },
+  settings: { itemDiscounts: true, currency: "PHP", paymentOptions: ["Cash", "GCash", "Card"], vatRate: TAX_RATE, vatIncluded: false, specialRequests: defaultSpecialRequests, stations: defaultStations() },
   staff: [], customers: [], closedDays: [], storageError: false, orderType: null, pagerNumber: "", language: "en",
   activeShift: null, shifts: [],
 };
@@ -119,7 +165,7 @@ export function restoreLocalPos() {
   pos.hydrate();
   listeners.forEach((l) => l());
 }
-export function emptyPosState(): State { return { ...initialState, products: [], settings: { ...initialState.settings, currency: "SAR", vatRate: SAUDI_VAT_RATE, vatIncluded: false, paymentOptions: ["Cash", "Card", "mada"], specialRequests: [] } }; }
+export function emptyPosState(): State { return { ...initialState, products: [], settings: { ...initialState.settings, currency: "SAR", vatRate: SAUDI_VAT_RATE, vatIncluded: false, paymentOptions: ["Cash", "Card", "mada"], specialRequests: [], stations: defaultStations() } }; }
 
 export function parsePosSnapshot(raw: string | null): Partial<State> | null {
   if (!raw) return null;
@@ -134,6 +180,7 @@ export function parsePosSnapshot(raw: string | null): Partial<State> | null {
     specialRequests: Array.isArray(saved.settings.specialRequests)
       ? saved.settings.specialRequests.filter((r): r is SpecialRequestPreset => Boolean(r && typeof r.id === "string" && typeof r.label === "string" && typeof r.price === "number" && r.price >= 0))
       : defaultSpecialRequests,
+    stations: normalizeStations(saved.settings.stations) ?? defaultStations(),
   };
   return {
     ...saved,
@@ -142,6 +189,7 @@ export function parsePosSnapshot(raw: string | null): Partial<State> | null {
       status: normalizeOrderStatus(order.status),
       ...(typeof order.barDoneAt === "number" && Number.isFinite(order.barDoneAt) ? { barDoneAt: order.barDoneAt } : { barDoneAt: undefined }),
       ...(typeof order.kitchenDoneAt === "number" && Number.isFinite(order.kitchenDoneAt) ? { kitchenDoneAt: order.kitchenDoneAt } : { kitchenDoneAt: undefined }),
+      ...(Object.keys(normalizeStationDone(order)).length ? { stationDone: normalizeStationDone(order) } : {}),
     })),
     settings: safeSettings,
     orderType: isOrderType(saved.orderType) ? saved.orderType : null,
@@ -186,12 +234,24 @@ export const vatPercent = (rate: number) => Math.round(rate * 10000) / 100;
 export const getVatIncluded = (settings: Pick<PosSettings, "vatIncluded"> = state.settings) => settings.vatIncluded === true;
 export const getSpecialRequests = (settings: Pick<PosSettings, "specialRequests"> = state.settings): SpecialRequestPreset[] =>
   Array.isArray(settings.specialRequests) ? settings.specialRequests : defaultSpecialRequests;
+/** Configured stations; defaults until the client saves their own list. */
+export const getStations = (settings: Pick<PosSettings, "stations"> = state.settings): StationConfig[] =>
+  normalizeStations(settings.stations) ?? defaultStations();
+/** Merge the stationDone map with legacy bar/kitchen timestamps. */
+export function normalizeStationDone(order: Pick<Order, "stationDone" | "barDoneAt" | "kitchenDoneAt">): Record<string, number> {
+  const done: Record<string, number> = {};
+  if (order.stationDone && typeof order.stationDone === "object") {
+    for (const [id, at] of Object.entries(order.stationDone)) {
+      if (id && typeof at === "number" && Number.isFinite(at)) done[id] = at;
+    }
+  }
+  if (done["bar"] === undefined && typeof order.barDoneAt === "number" && Number.isFinite(order.barDoneAt)) done["bar"] = order.barDoneAt;
+  if (done["kitchen"] === undefined && typeof order.kitchenDoneAt === "number" && Number.isFinite(order.kitchenDoneAt)) done["kitchen"] = order.kitchenDoneAt;
+  return done;
+}
 export const lineAddonTotal = (addons?: SpecialRequestPreset[]) => addons?.reduce((s, a) => s + a.price, 0) ?? 0;
 export const lineUnitPrice = (line: Pick<CartLine, "product" | "addons">) => line.product.price + lineAddonTotal(line.addons);
 export const isUnpaidOrder = (order: Pick<Order, "paymentStatus">) => order.paymentStatus === "Unpaid";
-
-const BAR_CATEGORIES: Category[] = ["Coffee", "Non-Coffee"];
-const KITCHEN_CATEGORIES: Category[] = ["Pastries", "Meals"];
 
 /** Category of an order line, falling back to the catalog for legacy lines. */
 export function orderLineCategory(line: OrderLine, products: Product[]): Category | null {
@@ -201,41 +261,57 @@ export function orderLineCategory(line: OrderLine, products: Product[]): Categor
   return products.find((p) => p.name === line.name)?.category ?? null;
 }
 
-/**
- * Which stations must prepare this order. Unresolved lines go to Bar
- * (safer than hiding a drink nobody prepares); Retail lines go to neither.
- */
-export function orderStations(order: Pick<Order, "lines">, products: Product[]): StationKey[] {
-  const stations: StationKey[] = [];
-  for (const line of order.lines) {
-    const category = orderLineCategory(line, products);
-    if ((category === null || BAR_CATEGORIES.includes(category)) && !stations.includes("bar")) stations.push("bar");
-    if (category !== null && KITCHEN_CATEGORIES.includes(category) && !stations.includes("kitchen")) stations.push("kitchen");
-  }
-  return stations;
+/** Catalog product behind a line (by id, then legacy name match). */
+export function orderLineProduct(line: OrderLine, products: Product[]): Product | undefined {
+  return (line.productId ? products.find((p) => p.id === line.productId) : undefined)
+    ?? products.find((p) => p.name === line.name);
 }
 
-/** When this station finished the ticket, if it has. Legacy Done orders count as finished on both. */
-export function stationDoneAt(order: Order, station: StationKey): number | undefined {
-  const at = station === "bar" ? order.barDoneAt : order.kitchenDoneAt;
-  if (typeof at === "number" && Number.isFinite(at)) return at;
+/**
+ * Does this line appear on this station? Excluded products never do;
+ * included products always do; otherwise the line's category decides.
+ * Unresolved lines (deleted product, no category) go to the default Bar
+ * station if it exists, else the first station — safer than hiding a
+ * drink nobody prepares. Lines matching no station (e.g. Retail with the
+ * defaults) show only in Cashier Active Orders and never block Done.
+ */
+export function lineMatchesStation(line: OrderLine, products: Product[], station: StationConfig, stations: StationConfig[] = getStations()): boolean {
+  const product = orderLineProduct(line, products);
+  const productId = product?.id ?? line.productId;
+  if (productId && station.excludedProductIds.includes(productId)) return false;
+  if (productId && station.productIds.includes(productId)) return true;
+  const category = orderLineCategory(line, products);
+  if (category === null) {
+    const fallback = stations.find((s) => s.id === "bar") ?? stations[0];
+    return fallback?.id === station.id;
+  }
+  return station.categories.includes(category);
+}
+
+/** Which stations must prepare this order (ids, in configured order). */
+export function orderStations(order: Pick<Order, "lines">, products: Product[], stations: StationConfig[] = getStations()): string[] {
+  return stations
+    .filter((station) => order.lines.some((line) => lineMatchesStation(line, products, station, stations)))
+    .map((station) => station.id);
+}
+
+/** When this station finished the ticket, if it has. Legacy Done orders count as finished everywhere. */
+export function stationDoneAt(order: Order, station: string): number | undefined {
+  const at = normalizeStationDone(order)[station];
+  if (at !== undefined) return at;
   if (normalizeOrderStatus(order.status) === "Done") return order.paidAt ?? order.createdAt;
   return undefined;
 }
 
-export const isStationDone = (order: Order, station: StationKey) => stationDoneAt(order, station) !== undefined;
+export const isStationDone = (order: Order, station: string) => stationDoneAt(order, station) !== undefined;
 
 /** Overall status: Done once every station with lines has finished. */
-export function deriveOrderStatus(order: Order, products: Product[]): OrderStatus {
-  const stations = orderStations(order, products);
-  // Retail-only orders have no station; Active Orders finishes them by
-  // stamping both stations, which also reads as Done here.
-  if (!stations.length) {
-    return order.barDoneAt !== undefined && order.kitchenDoneAt !== undefined
-      ? "Done"
-      : normalizeOrderStatus(order.status);
-  }
-  return stations.every((station) => isStationDone(order, station)) ? "Done" : "Pending";
+export function deriveOrderStatus(order: Order, products: Product[], stations: StationConfig[] = getStations()): OrderStatus {
+  const needed = orderStations(order, products, stations);
+  // Lines matching no station (e.g. Retail-only) don't block Done; the
+  // cashier finishes them from Active Orders, which stamps the status.
+  if (!needed.length) return normalizeOrderStatus(order.status);
+  return needed.every((station) => isStationDone(order, station)) ? "Done" : "Pending";
 }
 export const roundMoney = (n: number) => Math.round(n * 100) / 100;
 
@@ -343,14 +419,39 @@ export const pos = {
       vatRate: getVatRate(settings.vatRate !== undefined ? settings : state.settings),
       vatIncluded: settings.vatIncluded !== undefined ? settings.vatIncluded === true : getVatIncluded(state.settings),
       specialRequests: Array.isArray(settings.specialRequests) ? settings.specialRequests : getSpecialRequests(state.settings),
+      stations: settings.stations !== undefined ? (normalizeStations(settings.stations) ?? []) : getStations(state.settings),
     };
     set({ settings: merged, discountOn: merged.itemDiscounts && state.discountOn });
+  },
+  /** Replace the whole station list (Admin -> Stations). Synced via settings. */
+  setStations(stations: StationConfig[]) {
+    set({ settings: { ...state.settings, stations: normalizeStations(stations) ?? [] } });
+  },
+  addStation(name: string): StationConfig | null {
+    const clean = name.trim();
+    if (!clean) return null;
+    const station: StationConfig = { id: crypto.randomUUID(), name: clean, categories: [], productIds: [], excludedProductIds: [] };
+    pos.setStations([...getStations(state.settings), station]);
+    return station;
+  },
+  updateStation(id: string, patch: Partial<Omit<StationConfig, "id">>) {
+    pos.setStations(getStations(state.settings).map((s) => (s.id === id ? { ...s, ...patch, id } : s)));
+  },
+  deleteStation(id: string) {
+    pos.setStations(getStations(state.settings).filter((s) => s.id !== id));
   },
   saveProduct(product: Product) {
     const products = state.products.some((p) => p.id === product.id) ? state.products.map((p) => p.id === product.id ? product : p) : [...state.products, product];
     set({ products, cart: state.cart.flatMap((l) => l.product.id !== product.id ? [l] : product.stock > 0 ? [{ ...l, product, qty: Math.min(l.qty, product.stock) }] : []) });
   },
-  deleteProduct(id: string) { set({ products: state.products.filter((p) => p.id !== id), cart: state.cart.filter((l) => l.product.id !== id), held: state.held.map((h) => ({ ...h, lines: h.lines.filter((l) => l.product.id !== id) })).filter((h) => h.lines.length > 0) }); },
+  deleteProduct(id: string) {
+    const stations = getStations(state.settings).map((s) => ({
+      ...s,
+      productIds: s.productIds.filter((pid) => pid !== id),
+      excludedProductIds: s.excludedProductIds.filter((pid) => pid !== id),
+    }));
+    set({ products: state.products.filter((p) => p.id !== id), cart: state.cart.filter((l) => l.product.id !== id), held: state.held.map((h) => ({ ...h, lines: h.lines.filter((l) => l.product.id !== id) })).filter((h) => h.lines.length > 0), settings: { ...state.settings, stations } });
+  },
   addPerson(kind: "staff" | "customers", name: string, contact: string) { set({ [kind]: [...state[kind], { id: crypto.randomUUID(), name, contact }] }); },
   removePerson(kind: "staff" | "customers", id: string) { set({ [kind]: state[kind].filter((p) => p.id !== id) }); },
   closeDay(date: Date) { const key = dayKey(date); if (!state.closedDays.includes(key)) set({ closedDays: [...state.closedDays, key] }); },
@@ -529,45 +630,50 @@ export const pos = {
   },
   /**
    * One "Mark Ready" tap finishes this station's ticket: it leaves that
-   * station's rail for its History. The other station's ticket (mixed
-   * orders) is untouched; overall status turns Done when all stations
-   * with lines have finished. "all" (cashier Active Orders) finishes both.
+   * station's rail for its History. Other stations' tickets (mixed
+   * orders) are untouched; overall status turns Done when all stations
+   * with lines have finished. "all" (cashier Active Orders) finishes
+   * every station, including orders whose lines match no station.
    */
-  markReady(id: string, station: StationKey | "all", at: number = Date.now()) {
+  markReady(id: string, station: string, at: number = Date.now()) {
     const o = state.orders.find((x) => x.id === id); if (!o) return;
-    const stations = orderStations(o, state.products);
-    const targets: StationKey[] = station === "all" ? (stations.length ? stations : ["bar", "kitchen"]) : [station];
-    if (targets.every((s) => isStationDone(o, s))) return;
-    const next: Order = { ...o };
-    for (const s of targets) {
-      if (s === "bar" && next.barDoneAt === undefined) next.barDoneAt = at;
-      if (s === "kitchen" && next.kitchenDoneAt === undefined) next.kitchenDoneAt = at;
-    }
-    next.status = deriveOrderStatus(next, state.products);
+    const stations = getStations(state.settings);
+    const needed = orderStations(o, state.products, stations);
+    const targets = station === "all" ? (needed.length ? needed : stations.map((s) => s.id)) : [station];
+    if (targets.length && targets.every((s) => isStationDone(o, s)) && normalizeOrderStatus(o.status) === "Done") return;
+    const stationDone = normalizeStationDone(o);
+    for (const s of targets) if (stationDone[s] === undefined) stationDone[s] = at;
+    const next: Order = { ...o, stationDone, barDoneAt: stationDone["bar"], kitchenDoneAt: stationDone["kitchen"] };
+    next.status = station === "all" && !needed.length ? "Done" : deriveOrderStatus(next, state.products, stations);
     set({ orders: state.orders.map((x) => (x.id === id ? next : x)) });
     if (!persistence) patchOrderStatus(id, next.status).catch(() => {});
   },
   /**
    * Recall a finished ticket from a station's History back to its rail
    * (e.g. it was marked ready unintentionally). Only that station is
-   * reopened; a legacy Done order's other station stays finished.
+   * reopened; a legacy Done order's other stations stay finished.
+   * "all" reopens every station.
    */
-  recallStationTicket(id: string, station: StationKey | "all") {
+  recallStationTicket(id: string, station: string) {
     const o = state.orders.find((x) => x.id === id); if (!o) return;
-    const targets: StationKey[] = station === "all" ? ["bar", "kitchen"] : [station];
-    if (!targets.some((s) => isStationDone(o, s))) return;
-    const next: Order = { ...o, status: "Pending" };
+    const stations = getStations(state.settings);
+    if (station !== "all" && !isStationDone(o, station)) return;
+    if (station === "all" && normalizeOrderStatus(o.status) !== "Done" && !Object.keys(normalizeStationDone(o)).length) return;
+    const stationDone = normalizeStationDone(o);
     // Materialize legacy completion so recalling one station does not
-    // silently reopen the other.
+    // silently reopen the others.
     if (normalizeOrderStatus(o.status) === "Done") {
       const legacyAt = o.paidAt ?? o.createdAt;
-      if (next.barDoneAt === undefined) next.barDoneAt = legacyAt;
-      if (next.kitchenDoneAt === undefined) next.kitchenDoneAt = legacyAt;
+      for (const s of orderStations(o, state.products, stations)) {
+        if (stationDone[s] === undefined) stationDone[s] = legacyAt;
+      }
     }
-    for (const s of targets) {
-      if (s === "bar") next.barDoneAt = undefined;
-      if (s === "kitchen") next.kitchenDoneAt = undefined;
+    if (station === "all") {
+      for (const key of Object.keys(stationDone)) delete stationDone[key];
+    } else {
+      delete stationDone[station];
     }
+    const next: Order = { ...o, status: "Pending", stationDone, barDoneAt: stationDone["bar"], kitchenDoneAt: stationDone["kitchen"] };
     set({ orders: state.orders.map((x) => (x.id === id ? next : x)) });
     if (!persistence) patchOrderStatus(id, next.status).catch(() => {});
   },

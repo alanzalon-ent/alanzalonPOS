@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ChefHat, Coffee, LayoutGrid, LogOut, MonitorSmartphone, type LucideIcon } from "lucide-react";
+import { ChefHat, LayoutGrid, LogOut, MonitorSmartphone, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,17 +10,16 @@ import {
   allowedDevices,
   deviceAllowsPath,
   devicePath,
+  deviceStationId,
   readSavedDevice,
   saveDevice,
   type DeviceKind,
 } from "@/lib/device";
 import { useT, type TKey } from "@/lib/i18n";
-import { readLocalPosSnapshot } from "@/lib/pos-store";
+import { getStations, readLocalPosSnapshot, usePos } from "@/lib/pos-store";
 
-const deviceMeta: Record<DeviceKind, { label: TKey; desc: TKey; icon: LucideIcon }> = {
+const fixedDeviceMeta: Record<"cashier" | "customer", { label: TKey; desc: TKey; icon: LucideIcon }> = {
   cashier: { label: "cashierDisplay", desc: "mainDevice", icon: LayoutGrid },
-  bar: { label: "barDisplay", desc: "barDeviceDesc", icon: Coffee },
-  kitchen: { label: "kitchenDisplay", desc: "kitchenDeviceDesc", icon: ChefHat },
   customer: { label: "customerDisplay", desc: "customerDeviceDesc", icon: MonitorSmartphone },
 };
 
@@ -136,10 +135,12 @@ export function DevicePicker() {
   const navigate = useNavigate();
   const { t } = useT();
   const { user, business, businesses, connect, connecting, signOut } = useCloudPos();
+  const settings = usePos((s) => s.settings);
+  const stations = getStations(settings);
   const [error, setError] = useState<string | null>(null);
 
   if (!user || !business) return <Loading message="Loading…" />;
-  const allowed = allowedDevices(business.role);
+  const allowed = allowedDevices(business.role, stations);
   const current = readSavedDevice(user.id, business.id);
 
   function choose(device: DeviceKind) {
@@ -179,8 +180,16 @@ export function DevicePicker() {
 
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
           {allowed.map((device) => {
-            const meta = deviceMeta[device];
-            const Icon = meta.icon;
+            const stationId = deviceStationId(device);
+            const station = stationId ? stations.find((s) => s.id === stationId) : undefined;
+            const meta = stationId ? null : fixedDeviceMeta[device as "cashier" | "customer"];
+            const Icon = meta?.icon ?? ChefHat;
+            const label = station ? t("stationDisplay", { name: station.name }) : meta ? t(meta.label) : device;
+            const desc = station
+              ? station.categories.length
+                ? station.categories.join(" · ")
+                : t("stationNoCategories")
+              : meta ? t(meta.desc) : "";
             return (
               <button
                 key={device}
@@ -191,8 +200,8 @@ export function DevicePicker() {
                 }`}
               >
                 <Icon className="size-8 text-primary" />
-                <span className="mt-3 block font-display text-lg font-bold">{t(meta.label)}</span>
-                <span className="mt-1 block text-sm text-muted-foreground">{t(meta.desc)}</span>
+                <span className="mt-3 block font-display text-lg font-bold">{label}</span>
+                <span className="mt-1 block text-sm text-muted-foreground">{desc}</span>
               </button>
             );
           })}
@@ -256,7 +265,9 @@ export function DeviceGate({ pathname, children }: { pathname: string; children:
     }
   }, [pathname, user, business, device]);
 
-  const allowed = business ? allowedDevices(business.role) : [];
+  const settings = usePos((s) => s.settings);
+  const stations = getStations(settings);
+  const allowed = business ? allowedDevices(business.role, stations) : [];
   const validDevice = device && allowed.includes(device) ? device : null;
   const blocked = Boolean(
     validDevice && pathname !== "/device" && !deviceAllowsPath(validDevice, pathname),

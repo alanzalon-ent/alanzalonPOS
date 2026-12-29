@@ -138,6 +138,7 @@ export type Database = {
           discount: number
           id: string
           kitchen_done_at: string | null
+          station_done: Json
           lines: NonNullable<Json>
           method: string | null
           order_number: number
@@ -166,6 +167,7 @@ export type Database = {
           discount?: number
           id?: string
           kitchen_done_at?: string | null
+          station_done?: Json
           lines: NonNullable<Json>
           method?: string | null
           order_number: number
@@ -193,6 +195,7 @@ export type Database = {
           discount?: number
           id?: string
           kitchen_done_at?: string | null
+          station_done?: Json
           lines?: NonNullable<Json>
           method?: string | null
           order_number?: number
@@ -234,6 +237,7 @@ export type Database = {
           item_discounts: boolean
           payment_options: string[]
           special_requests: NonNullable<Json>
+          stations: Json | null
           store_details: NonNullable<Json>
           updated_at: string
           vat_included: boolean
@@ -246,6 +250,7 @@ export type Database = {
           item_discounts?: boolean
           payment_options?: string[]
           special_requests?: NonNullable<Json>
+          stations?: Json | null
           store_details?: NonNullable<Json>
           updated_at?: string
           vat_included?: boolean
@@ -257,6 +262,7 @@ export type Database = {
           item_discounts?: boolean
           payment_options?: string[]
           special_requests?: NonNullable<Json>
+          stations?: Json | null
           store_details?: NonNullable<Json>
           updated_at?: string
           vat_included?: boolean

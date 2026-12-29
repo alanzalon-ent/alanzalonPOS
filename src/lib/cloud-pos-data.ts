@@ -2,11 +2,14 @@ import type { Database } from "@/integrations/supabase/types";
 import {
   emptyPosState,
   getSpecialRequests,
+  getStations,
   getVatIncluded,
   getVatRate,
   isCurrency,
   isOrderType,
   normalizeOrderStatus,
+  normalizeStationDone,
+  normalizeStations,
   type CartLine,
   type Category,
   type Currency,
@@ -79,8 +82,13 @@ export function orderToCloud(order: Order): Record<string, unknown> {
     payment_status: order.paymentStatus ?? "Paid",
     paid_at: order.paidAt ? iso(order.paidAt) : null,
     status: normalizeOrderStatus(order.status),
-    bar_done_at: order.barDoneAt ? iso(order.barDoneAt) : null,
-    kitchen_done_at: order.kitchenDoneAt ? iso(order.kitchenDoneAt) : null,
+    // Canonical per-station completion map; bar/kitchen columns mirror the
+    // default stations for older clients.
+    station_done: Object.fromEntries(
+      Object.entries(normalizeStationDone(order)).map(([id, at]) => [id, iso(at)]),
+    ),
+    bar_done_at: normalizeStationDone(order)["bar"] ? iso(normalizeStationDone(order)["bar"]!) : null,
+    kitchen_done_at: normalizeStationDone(order)["kitchen"] ? iso(normalizeStationDone(order)["kitchen"]!) : null,
     created_at: iso(order.createdAt),
   };
 }
@@ -114,6 +122,7 @@ export function settingsToCloud(state: Pick<State, "settings" | "store">): Recor
     item_discounts: state.settings.itemDiscounts,
     payment_options: state.settings.paymentOptions,
     special_requests: getSpecialRequests(state.settings),
+    stations: getStations(state.settings),
     store_details: state.store,
     currency: state.settings.currency,
   };
@@ -179,8 +188,8 @@ export function assertCloudChangeAllowed(role: BusinessRole, previous: State, ne
       for (const order of next.orders) {
         const old = previousById.get(order.id);
         if (!old) throw new Error("Baristas cannot create sales.");
-        const { status: _oldStatus, barDoneAt: _oldBar, kitchenDoneAt: _oldKitchen, ...oldSnapshot } = old;
-        const { status: _newStatus, barDoneAt: _newBar, kitchenDoneAt: _newKitchen, ...newSnapshot } = order;
+        const { status: _oldStatus, barDoneAt: _oldBar, kitchenDoneAt: _oldKitchen, stationDone: _oldDone, ...oldSnapshot } = old;
+        const { status: _newStatus, barDoneAt: _newBar, kitchenDoneAt: _newKitchen, stationDone: _newDone, ...newSnapshot } = order;
         if (JSON.stringify(oldSnapshot) !== JSON.stringify(newSnapshot)) {
           throw new Error("Baristas may change preparation status only.");
         }
@@ -245,13 +254,28 @@ function orderFromCloud(row: OrderRow): Order {
     ...(row.shift_id ? { shiftId: row.shift_id } : {}),
     status: normalizeOrderStatus(row.status),
     // Pre-migration rows have no station timestamps; legacy Done orders
-    // still read as finished via status (see stationDoneAt).
-    ...(timestamp((row as { bar_done_at?: string | null }).bar_done_at ?? null) !== undefined
-      ? { barDoneAt: timestamp((row as { bar_done_at?: string | null }).bar_done_at ?? null) }
-      : {}),
-    ...(timestamp((row as { kitchen_done_at?: string | null }).kitchen_done_at ?? null) !== undefined
-      ? { kitchenDoneAt: timestamp((row as { kitchen_done_at?: string | null }).kitchen_done_at ?? null) }
-      : {}),
+    // still read as finished via status (see stationDoneAt). The
+    // station_done map is canonical; bar/kitchen columns backfill it.
+    ...(() => {
+      const raw = (row as { station_done?: unknown }).station_done;
+      const fromMap: Record<string, number> = {};
+      if (isRecord(raw)) {
+        for (const [id, value] of Object.entries(raw)) {
+          const at = typeof value === "string" ? timestamp(value) : undefined;
+          if (id && at !== undefined) fromMap[id] = at;
+        }
+      }
+      const stationDone = normalizeStationDone({
+        stationDone: fromMap,
+        barDoneAt: timestamp((row as { bar_done_at?: string | null }).bar_done_at ?? null),
+        kitchenDoneAt: timestamp((row as { kitchen_done_at?: string | null }).kitchen_done_at ?? null),
+      });
+      return {
+        stationDone,
+        ...(stationDone["bar"] !== undefined ? { barDoneAt: stationDone["bar"] } : {}),
+        ...(stationDone["kitchen"] !== undefined ? { kitchenDoneAt: stationDone["kitchen"] } : {}),
+      };
+    })(),
     createdAt: timestamp(row.created_at) ?? Date.now(),
     currency,
   };
@@ -290,6 +314,10 @@ export function cloudRowsToSnapshot(input: CloudSnapshotInput): Partial<State> {
     specialRequests: Array.isArray(input.settings?.special_requests)
       ? getSpecialRequests({ specialRequests: input.settings.special_requests as unknown as SpecialRequestPreset[] })
       : getSpecialRequests(defaults.settings),
+    // null/missing stations (pre-migration) = Bar/Kitchen defaults;
+    // an explicit [] means the client deleted every station.
+    stations: normalizeStations((input.settings as { stations?: unknown } | null)?.stations)
+      ?? getStations(defaults.settings),
   };
   const orders = input.orders.map(orderFromCloud);
   const movementsByShift = new Map<string, MovementRow[]>();
@@ -360,8 +388,18 @@ export function prepareLocalImport(local: Partial<State>, createId: () => string
     movements: shift.movements.map((movement) => ({ ...movement, id: createId() })),
   }));
   const base = emptyPosState();
+  const localSettings = local.settings ?? base.settings;
+  const remapIds = (ids: string[]) =>
+    ids.flatMap((id) => { const mapped = productIds.get(id); return mapped ? [mapped] : []; });
   const stateForSettings = {
-    settings: local.settings ?? base.settings,
+    settings: {
+      ...localSettings,
+      stations: getStations(localSettings).map((station) => ({
+        ...station,
+        productIds: remapIds(station.productIds),
+        excludedProductIds: remapIds(station.excludedProductIds),
+      })),
+    },
     store: local.store ?? { ...base.store, name: "Alanzalon Coffee" },
   };
   return {

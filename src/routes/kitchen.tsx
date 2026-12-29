@@ -6,5 +6,5 @@ export const Route = createFileRoute("/kitchen")({
     { title: "Kitchen Display — Alanzalon Enterprise POS" },
     { name: "description", content: "Pastry and food queue of pending and ready orders." },
   ] }),
-  component: () => <StationDisplay station="kitchen" />,
+  component: () => <StationDisplay stationId="kitchen" />,
 });

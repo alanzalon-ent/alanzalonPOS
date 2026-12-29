@@ -10,5 +10,5 @@ export const Route = createFileRoute("/orders")({
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary_large_image" },
   ] }),
-  component: () => <StationDisplay station="all" />,
+  component: () => <StationDisplay stationId="all" />,
 });

@@ -12,7 +12,7 @@ function input(): CloudSnapshotInput {
       currency: "SAR", payment_status: "Unpaid", paid_at: null,
       business_id: "business-1", created_by: "user-1", change: 0, tendered: 0,
       method: null, order_type: null, pager_number: null, payments: null,
-      shift_id: null, status: "Pending", bar_done_at: null, kitchen_done_at: null,
+      shift_id: null, status: "Pending", bar_done_at: null, kitchen_done_at: null, station_done: {},
       created_at: "2026-12-12T18:00:00Z",
     }],
     shifts: [{
@@ -33,6 +33,8 @@ describe("Cloud snapshot optional fields", () => {
     expect(snapshot.store?.name).toBe("Test cafe");
     expect(snapshot.settings?.specialRequests).toEqual([]);
     expect(Number.isFinite(snapshot.settings?.vatRate)).toBe(true);
+    // No settings row (pre-migration) => Bar/Kitchen station defaults.
+    expect(snapshot.settings?.stations?.map((s) => s.id)).toEqual(["bar", "kitchen"]);
   });
 
   it("retains present paid and closed timestamps", () => {

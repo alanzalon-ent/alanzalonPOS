@@ -2,17 +2,11 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, History as HistoryIcon, Undo2 } from "lucide-react";
 import { TopNav } from "./TopNav";
 import { DeviceHeader } from "./DeviceHeader";
-import { isUnpaidOrder, pos, usePos, type OrderLine } from "@/lib/pos-store";
-import { stationHistory, stationRail, type StationKind } from "@/lib/device";
+import { getStations, isUnpaidOrder, pos, usePos, type OrderLine } from "@/lib/pos-store";
+import { stationHistory, stationRail } from "@/lib/device";
 import { OrderMetadata } from "./OrderMetadata";
 import { Button } from "@/components/ui/button";
-import { useT, type TKey } from "@/lib/i18n";
-
-const labelKey: Record<StationKind, TKey> = {
-  bar: "barDisplay",
-  kitchen: "kitchenDisplay",
-  all: "activeOrders",
-};
+import { useT } from "@/lib/i18n";
 
 const clock = (at: number) =>
   new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
@@ -60,22 +54,25 @@ function TicketLines({ lines }: { lines: OrderLine[] }) {
 }
 
 /**
- * Shared station queue used by Bar (/bar, drinks only), Kitchen
- * (/kitchen, pastry & food only) and the cashier's Active Orders
- * (/orders, everything). Retail lines show on neither station — the
- * cashier hands them over at the counter.
+ * Shared station queue for every client-configured station
+ * (/station/<id>, plus legacy /bar and /kitchen) and the cashier's
+ * Active Orders (/orders, everything). Which lines appear is decided
+ * by the station's categories/product overrides in Admin -> Stations;
+ * lines matching no station show only in Active Orders.
  *
- * Same page and card look as before; only the arrangement changed:
- * one list, left to right, oldest (next to make) first, with no
- * "Ready" window. One "Mark Ready" tap finishes this station's
- * ticket and moves it to the station History, where Recall brings
- * it back if it was removed unintentionally. Completion is per
- * station, so a mixed order stays on the other station's list
- * until that station also marks it ready.
+ * One list, left to right, oldest (next to make) first, with no
+ * "Ready" window. One "Mark Ready" button tap finishes this
+ * station's ticket and moves it to the station History, where Recall
+ * brings it back if it was removed unintentionally. Completion is
+ * per station, so a mixed order stays on other stations' lists
+ * until they also mark it ready.
  */
-export function StationDisplay({ station }: { station: StationKind }) {
+export function StationDisplay({ stationId }: { stationId: string }) {
   const orders = usePos((s) => s.orders);
   const products = usePos((s) => s.products);
+  const settings = usePos((s) => s.settings);
+  const stations = getStations(settings);
+  const station = stationId === "all" ? "all" : stations.find((s) => s.id === stationId);
   const { t } = useT();
   const [view, setView] = useState<"rail" | "history">("rail");
   const [now, setNow] = useState(() => Date.now());
@@ -84,14 +81,19 @@ export function StationDisplay({ station }: { station: StationKind }) {
     return () => clearInterval(i);
   }, []);
 
-  const rail = stationRail(orders, products, station);
-  const history = stationHistory(orders, products, station, now);
+  const rail = station ? stationRail(orders, products, station, stations) : [];
+  const history = station ? stationHistory(orders, products, station, now, stations) : [];
   const inHistory = view === "history";
 
   return (
     <div className="min-h-screen bg-shell">
-      {station === "all" ? <TopNav /> : <DeviceHeader labelKey={labelKey[station]} />}
+      {stationId === "all" ? <TopNav /> : <DeviceHeader label={station && station !== "all" ? t("stationDisplay", { name: station.name }) : t("stationDisplay", { name: "" })} />}
       <main className="p-4">
+        {!station ? (
+          <section className="rounded-2xl bg-shell-2 p-3">
+            <p className="py-8 text-center text-sm text-shell-muted">{t("stationNotFound")}</p>
+          </section>
+        ) : (
         <section className="rounded-2xl bg-shell-2 p-3">
           <h2 className="mb-3 flex items-center gap-2 px-1 font-display font-semibold text-shell-foreground">
             <span className={`size-2.5 rounded-full ${inHistory ? "bg-success" : "bg-warning"}`} />
@@ -137,7 +139,7 @@ export function StationDisplay({ station }: { station: StationKind }) {
                     </div>
                     <Button
                       variant="ghost"
-                      onClick={() => pos.markReady(o.id, station)}
+                      onClick={() => pos.markReady(o.id, stationId)}
                       className="mt-3 flex h-auto w-full shrink-0 items-center justify-center rounded-lg bg-warning py-2 text-sm font-bold text-foreground transition active:scale-[.98]"
                     >
                       {t("markReady")}
@@ -180,7 +182,7 @@ export function StationDisplay({ station }: { station: StationKind }) {
                   <Button
                     variant="ghost"
                     onClick={() => {
-                      pos.recallStationTicket(o.id, station);
+                      pos.recallStationTicket(o.id, stationId);
                       setView("rail");
                     }}
                     className="mt-3 flex h-auto w-full shrink-0 items-center justify-center gap-1.5 rounded-lg bg-success py-2 text-sm font-bold text-foreground transition active:scale-[.98]"
@@ -195,6 +197,7 @@ export function StationDisplay({ station }: { station: StationKind }) {
             <p className="py-8 text-center text-sm text-shell-muted">{t("noHistoryTickets")}</p>
           )}
         </section>
+        )}
       </main>
     </div>
   );

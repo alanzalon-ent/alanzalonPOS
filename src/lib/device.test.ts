@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowedDevices, deviceAllowsPath, stationLines } from "./device";
+import { allowedDevices, deviceAllowsPath, parseDeviceChoice, stationDevice, stationLines } from "./device";
 import type { Order, Product } from "./pos-store";
 
 const products: Product[] = [
@@ -40,14 +40,38 @@ describe("device role gating", () => {
   it("limits devices by role", () => {
     expect(allowedDevices("owner")).toContain("cashier");
     expect(allowedDevices("cashier")).toEqual(["cashier", "customer"]);
-    expect(allowedDevices("barista")).toEqual(["bar", "kitchen", "customer"]);
+    expect(allowedDevices("barista")).toEqual(["station:bar", "station:kitchen", "customer"]);
+    expect(allowedDevices("owner")).toEqual(["cashier", "station:bar", "station:kitchen", "customer"]);
   });
 
   it("locks non-cashier devices to their page", () => {
-    expect(deviceAllowsPath("bar", "/bar")).toBe(true);
-    expect(deviceAllowsPath("bar", "/")).toBe(false);
-    expect(deviceAllowsPath("kitchen", "/inventory")).toBe(false);
+    expect(deviceAllowsPath("station:bar", "/bar")).toBe(true);
+    expect(deviceAllowsPath("station:bar", "/station/bar")).toBe(true);
+    expect(deviceAllowsPath("station:bar", "/")).toBe(false);
+    expect(deviceAllowsPath("station:kitchen", "/inventory")).toBe(false);
+    expect(deviceAllowsPath(stationDevice("grill-1"), "/station/grill-1")).toBe(true);
+    expect(deviceAllowsPath(stationDevice("grill-1"), "/station/bar")).toBe(false);
     expect(deviceAllowsPath("customer", "/display")).toBe(true);
     expect(deviceAllowsPath("cashier", "/inventory")).toBe(true);
+  });
+});
+
+describe("saved device choice", () => {
+  it("maps legacy bar/kitchen choices to station devices", () => {
+    expect(parseDeviceChoice("bar")).toBe("station:bar");
+    expect(parseDeviceChoice("kitchen")).toBe("station:kitchen");
+    expect(parseDeviceChoice("station:grill-1")).toBe("station:grill-1");
+    expect(parseDeviceChoice("cashier")).toBe("cashier");
+    expect(parseDeviceChoice("nope")).toBeNull();
+    expect(parseDeviceChoice(null)).toBeNull();
+  });
+
+  it("custom stations appear in role gating; deleted stations do not", () => {
+    const stations = [
+      { id: "grill", name: "Grill", categories: ["Meals" as const], productIds: [], excludedProductIds: [] },
+    ];
+    expect(allowedDevices("barista", stations)).toEqual(["station:grill", "customer"]);
+    expect(allowedDevices("cashier", stations)).toEqual(["cashier", "customer"]);
+    expect(allowedDevices("barista", [])).toEqual(["customer"]);
   });
 });
