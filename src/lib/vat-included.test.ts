@@ -13,17 +13,17 @@ const cart63: CartLine[] = [{ product: { ...product, price: 21 }, qty: 3 }];
 
 describe("VAT excluded (default, legacy behavior)", () => {
   it("adds 15% VAT on top: 63.00 + 9.45 = 72.45", () => {
-    const t = computeTotals(cart63, false, true, 0.15, false);
+    const t = computeTotals(cart63, false, 0.15, false);
     expect(t.subtotal).toBe(63);
     expect(t.tax).toBeCloseTo(9.45, 2);
     expect(t.total).toBe(72.45);
     expect(t.net).toBe(63);
   });
   it("default parameter is excluded", () => {
-    expect(computeTotals(cart63, false, true, 0.15).total).toBe(72.45);
+    expect(computeTotals(cart63, false, 0.15).total).toBe(72.45);
   });
   it("discount applies before VAT", () => {
-    const t = computeTotals(cart63, true, true, 0.15, false);
+    const t = computeTotals(cart63, true, 0.15, false);
     expect(t.discount).toBeCloseTo(12.6, 2);
     expect(t.tax).toBeCloseTo(7.56, 2);
     expect(t.total).toBe(57.96);
@@ -32,22 +32,22 @@ describe("VAT excluded (default, legacy behavior)", () => {
 
 describe("VAT included (menu price is final)", () => {
   it("total stays 63.00 and VAT portion is extracted", () => {
-    const t = computeTotals(cart63, false, true, 0.15, true);
+    const t = computeTotals(cart63, false, 0.15, true);
     expect(t.total).toBe(63);
     expect(t.tax).toBe(8.22); // 63 - 63/1.15 = 8.217...
     expect(t.net).toBe(54.78);
     expect(t.net + t.tax).toBe(t.total);
   });
   it("discount reduces the VAT-inclusive amount, then VAT is extracted", () => {
-    const t = computeTotals(cart63, true, true, 0.15, true);
+    const t = computeTotals(cart63, true, 0.15, true);
     expect(t.discount).toBeCloseTo(12.6, 2);
     expect(t.total).toBe(50.4);
     expect(t.tax).toBe(6.57); // 50.40 - 50.40/1.15
     expect(t.net + t.tax).toBe(t.total);
   });
-  it("tax toggle off means no VAT portion in either mode", () => {
-    expect(computeTotals(cart63, false, false, 0.15, true)).toMatchObject({ tax: 0, total: 63 });
-    expect(computeTotals(cart63, false, false, 0.15, false)).toMatchObject({ tax: 0, total: 63 });
+  it("zero configured VAT rate means no VAT portion in either mode", () => {
+    expect(computeTotals(cart63, false, 0, true)).toMatchObject({ tax: 0, total: 63 });
+    expect(computeTotals(cart63, false, 0, false)).toMatchObject({ tax: 0, total: 63 });
   });
 });
 

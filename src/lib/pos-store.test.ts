@@ -5,9 +5,9 @@ const product = seedProducts[0];
 if (!product) throw new Error("Missing test product");
 const cart: CartLine[] = [{ product: { ...product, price: 100 }, qty: 2 }];
 describe("totals", () => {
-  it("adds 12% VAT", () => expect(computeTotals(cart, false, true).total).toBe(224));
-  it("applies 20% discount before VAT", () => expect(computeTotals(cart, true, true).total).toBe(179.2));
-  it("no tax when off", () => expect(computeTotals(cart, false, false).total).toBe(200));
+  it("adds 12% VAT", () => expect(computeTotals(cart, false).total).toBe(224));
+  it("applies 20% discount before VAT", () => expect(computeTotals(cart, true).total).toBe(179.2));
+  it("no tax when the configured VAT rate is zero", () => expect(computeTotals(cart, false, 0).total).toBe(200));
 });
 
 describe("administration and reporting", () => {

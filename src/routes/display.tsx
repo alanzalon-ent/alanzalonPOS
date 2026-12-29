@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { DeviceHeader } from "@/components/pos/DeviceHeader";
-import { computeTotals, getVatIncluded, getVatRate, lineUnitPrice, peso, usePos, vatPercent } from "@/lib/pos-store";
+import { computeTotals, getVatIncluded, getVatRate, lineUnitPrice, peso, usePos } from "@/lib/pos-store";
 import { OrderMetadata } from "@/components/pos/OrderMetadata";
 import { useT } from "@/lib/i18n";
 
@@ -20,13 +20,12 @@ function CFD() {
   const cart = usePos((s) => s.cart);
   const { t: tr } = useT();
   const discountOn = usePos((s) => s.discountOn);
-  const taxOn = usePos((s) => s.taxOn);
   const orderType = usePos((s) => s.orderType);
   const pagerNumber = usePos((s) => s.pagerNumber);
   const settings = usePos((s) => s.settings);
   const vatRate = getVatRate(settings);
   const vatIncluded = getVatIncluded(settings);
-  const t = computeTotals(cart, discountOn, taxOn, vatRate, vatIncluded);
+  const t = computeTotals(cart, discountOn, vatRate, vatIncluded);
   return (
     <div className="flex min-h-screen flex-col bg-background">
       <DeviceHeader labelKey="customerDisplay" />
@@ -59,11 +58,7 @@ function CFD() {
           )}
         </section>
         <section className="flex flex-col justify-between rounded-3xl bg-shell p-6 text-shell-foreground md:col-span-2">
-          <div className="space-y-2 tabular text-shell-muted">
-            <div className="flex justify-between"><span>{tr("subtotal")}</span><span>{peso(t.subtotal)}</span></div>
-            {discountOn && <div className="flex justify-between"><span>{tr("discount")}</span><span>−{peso(t.discount)}</span></div>}
-            {taxOn && <div className="flex justify-between"><span>{tr(vatIncluded ? "includesVatLabel" : "vatRateLabel", { rate: vatPercent(vatRate) })}</span><span>{peso(t.tax)}</span></div>}
-          </div>
+          {/* Total only; the computation breakdown is on the receipt. */}
           <div className="mt-10">
             <p className="text-sm uppercase tracking-widest text-shell-muted">{tr("amountDue")}</p>
             <p className="font-display text-5xl font-bold text-primary tabular md:text-6xl">{peso(t.total)}</p>

@@ -70,13 +70,13 @@ export const seedProducts: Product[] = [
 
 export interface State {
   products: Product[]; cart: CartLine[]; orders: Order[]; held: HeldOrder[];
-  discountOn: boolean; taxOn: boolean; connected: boolean; nextNumber: number;
+  discountOn: boolean; connected: boolean; nextNumber: number;
   store: StoreDetails; settings: PosSettings; staff: PersonRecord[]; customers: PersonRecord[];
   closedDays: string[]; storageError: boolean;
   orderType: OrderType | null; pagerNumber: string; language: Language;
   activeShift: Shift | null; shifts: Shift[];
 }
-const initialState: State = { products: seedProducts, cart: [], orders: [], held: [], discountOn: false, taxOn: true, connected: true, nextNumber: 101,
+const initialState: State = { products: seedProducts, cart: [], orders: [], held: [], discountOn: false, connected: true, nextNumber: 101,
   store: { name: "Your Store", owner: "", logo: "", address: "", contact: "", instagram: "" },
   settings: { itemDiscounts: true, currency: "PHP", paymentOptions: ["Cash", "GCash", "Card"], vatRate: TAX_RATE, vatIncluded: false, specialRequests: defaultSpecialRequests },
   staff: [], customers: [], closedDays: [], storageError: false, orderType: null, pagerNumber: "", language: "en",
@@ -110,7 +110,7 @@ export function emptyPosState(): State { return { ...initialState, products: [],
 
 export function parsePosSnapshot(raw: string | null): Partial<State> | null {
   if (!raw) return null;
-  const saved = JSON.parse(raw) as Partial<State>;
+  const { taxOn: _legacyTaxOn, ...saved } = JSON.parse(raw) as Partial<State> & { taxOn?: unknown };
   if (!Array.isArray(saved.products) || !Array.isArray(saved.orders) || !saved.store || !saved.settings || !Array.isArray(saved.settings.paymentOptions)) return null;
   const safeSettings: PosSettings = {
     itemDiscounts: Boolean(saved.settings.itemDiscounts),
@@ -219,18 +219,20 @@ export function paymentsByMethod(orders: Order[]): { method: string; amount: num
  * - VAT included: menu prices are final, so the discounted amount IS the
  *   total and the VAT portion is extracted from it: total - total/(1+rate).
  * `net` is the VAT-exclusive amount after discount (total - tax).
+ * VAT always applies per POS Settings (rate + included/excluded); there is
+ * no per-order VAT toggle on the Cashier screen.
  */
-export function computeTotals(cart: CartLine[], discountOn: boolean, taxOn: boolean, vatRate: number = TAX_RATE, vatIncluded = false) {
+export function computeTotals(cart: CartLine[], discountOn: boolean, vatRate: number = TAX_RATE, vatIncluded = false) {
   const subtotal = cart.reduce((s, l) => s + lineUnitPrice(l) * l.qty, 0);
   const discount = discountOn ? subtotal * DISCOUNT_RATE : 0;
   const discounted = subtotal - discount;
   let tax = 0;
   let total: number;
-  if (taxOn && vatIncluded) {
+  if (vatIncluded) {
     total = roundMoney(discounted);
     tax = vatRate > 0 ? roundMoney(total - total / (1 + vatRate)) : 0;
   } else {
-    tax = taxOn ? discounted * vatRate : 0;
+    tax = discounted * vatRate;
     total = roundMoney(discounted + tax);
   }
   return { subtotal, discount, tax, net: roundMoney(total - tax), total, items: cart.reduce((s, l) => s + l.qty, 0) };
@@ -329,7 +331,6 @@ export const pos = {
   },
   clear: () => set({ cart: [], discountOn: false, orderType: null, pagerNumber: "" }),
   toggleDiscount: () => { if (state.settings.itemDiscounts) set({ discountOn: !state.discountOn }); },
-  toggleTax: () => set({ taxOn: !state.taxOn }),
   hold() {
     if (!state.cart.length) return;
     set({ held: [{ id: crypto.randomUUID(), lines: state.cart, at: Date.now(), orderType: state.orderType, pagerNumber: state.pagerNumber }, ...state.held], cart: [], orderType: null, pagerNumber: "" });
@@ -342,7 +343,7 @@ export const pos = {
     if (!isOrderType(state.orderType)) throw new Error("Select an order type before checkout.");
     const vatRate = getVatRate();
     const vatIncluded = getVatIncluded();
-    const t = computeTotals(state.cart, state.discountOn, state.taxOn, vatRate, vatIncluded);
+    const t = computeTotals(state.cart, state.discountOn, vatRate, vatIncluded);
     const split = payments && payments.length > 0 ? normalizeSplitPayments(t.total, payments) : null;
     const order: Order = {
       id: crypto.randomUUID(), number: state.nextNumber,
@@ -373,7 +374,7 @@ export const pos = {
     if (!isOrderType(state.orderType)) throw new Error("Select an order type before sending to kitchen.");
     const vatRate = getVatRate();
     const vatIncluded = getVatIncluded();
-    const t = computeTotals(state.cart, state.discountOn, state.taxOn, vatRate, vatIncluded);
+    const t = computeTotals(state.cart, state.discountOn, vatRate, vatIncluded);
     const order: Order = {
       id: crypto.randomUUID(), number: state.nextNumber,
       lines: state.cart.map((l) => ({

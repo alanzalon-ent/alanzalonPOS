@@ -4,7 +4,7 @@ import { Search, Minus, Plus, Trash2, PauseCircle, XCircle, ShoppingBag, ChefHat
 import { TopNav } from "@/components/pos/TopNav";
 import { CheckoutModal } from "@/components/pos/CheckoutModal";
 import { SpecialRequestModal } from "@/components/pos/SpecialRequestModal";
-import { computeTotals, getVatIncluded, getVatRate, isUnpaidOrder, lineUnitPrice, peso, pos, usePos, vatPercent, ORDER_TYPES, type Category, type Order } from "@/lib/pos-store";
+import { computeTotals, getVatIncluded, getVatRate, isUnpaidOrder, lineUnitPrice, peso, pos, usePos, ORDER_TYPES, type Category, type Order } from "@/lib/pos-store";
 import { Button } from "@/components/ui/button";
 import { fetchProducts } from "@/lib/pos-api";
 import { useT } from "@/lib/i18n";
@@ -31,7 +31,6 @@ function Cashier() {
   const held = usePos((s) => s.held);
   const orders = usePos((s) => s.orders);
   const discountOn = usePos((s) => s.discountOn);
-  const taxOn = usePos((s) => s.taxOn);
   const settings = usePos((s) => s.settings);
   const orderType = usePos((s) => s.orderType);
   const pagerNumber = usePos((s) => s.pagerNumber);
@@ -51,7 +50,7 @@ function Cashier() {
   }, [products, cat, q]);
   const vatRate = getVatRate(settings);
   const vatIncluded = getVatIncluded(settings);
-  const t = computeTotals(cart, discountOn, taxOn, vatRate, vatIncluded);
+  const t = computeTotals(cart, discountOn, vatRate, vatIncluded);
   const unpaidOrders = useMemo(() => orders.filter(isUnpaidOrder), [orders]);
   const editingLine = editingItemId ? cart.find((l) => l.product.id === editingItemId) ?? null : null;
 
@@ -177,15 +176,13 @@ function Cashier() {
             })}
           </div>
           <div className="sticky bottom-0 z-10 shrink-0 space-y-1.5 border-t bg-secondary px-4 py-3 text-sm tabular">
-            <div className="flex gap-2">
-              {settings.itemDiscounts && <Toggle on={discountOn} onClick={pos.toggleDiscount}>{tr("seniorDiscount")}</Toggle>}
-              <Toggle on={taxOn} onClick={pos.toggleTax}>{tr("vatRateLabel", { rate: vatPercent(vatRate) })}</Toggle>
-            </div>
-            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
-              <Row label={tr("subtotal")} value={peso(t.subtotal)} />
-              {discountOn && <Row label={tr("discount")} value={`−${peso(t.discount)}`} />}
-              {taxOn && <Row label={vatIncluded ? tr("includesVatLabel", { rate: vatPercent(vatRate) }) : tr("vat")} value={peso(t.tax)} />}
-            </div>
+            {settings.itemDiscounts && (
+              <div className="flex gap-2">
+                <Toggle on={discountOn} onClick={pos.toggleDiscount}>{tr("seniorDiscount")}</Toggle>
+              </div>
+            )}
+            {/* Computation breakdown (subtotal/discount/VAT) is shown only
+                on the receipt; Cashier shows the Total only. */}
             <div className="flex items-end justify-between">
               <span className="font-semibold">{tr("total")}</span>
               <span className="font-display text-2xl font-bold leading-none">{peso(t.total)}</span>
@@ -215,9 +212,6 @@ function Cashier() {
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
-  return <div className="flex items-baseline gap-1.5"><span className="text-muted-foreground">{label}</span><span className="font-medium">{value}</span></div>;
-}
 function Toggle({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return <button onClick={onClick} className={`flex-1 rounded-lg border px-2 py-1.5 text-xs font-semibold transition ${on ? "border-primary bg-accent text-accent-foreground" : "bg-card text-muted-foreground"}`}>{children}</button>;
 }
