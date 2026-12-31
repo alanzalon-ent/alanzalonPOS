@@ -34,7 +34,7 @@ places and keep them in sync:
 - `VERSION_CODE` / `VERSION_NAME` at the top of `build-apk.sh`
 - `appVersionCode` / `appVersionName` at the top of `app/build.gradle`
 
-Current release: **v1.2.2 (code 8)** → `v1.2.2-Alanzalon-POS.apk`.
+Current release: **v1.2.3 (code 9)** → `v1.2.3-Alanzalon-POS.apk`.
 Earlier builds (v1.0.0, v1.0.1) were overwritten at the old unversioned
 path and no longer exist as files.
 

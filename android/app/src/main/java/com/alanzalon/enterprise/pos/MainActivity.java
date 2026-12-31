@@ -115,6 +115,9 @@ public class MainActivity extends Activity {
                 "All app text is now in English."});
         CHANGELOG.put(8, new String[]{"1.2.2",
                 "Fixed the loading screen logo flickering — the logo now changes only once, smoothly."});
+        CHANGELOG.put(9, new String[]{"1.2.3",
+                "Local server info moved to the new Device page — connect other devices from there.",
+                "The Cashier header is cleaner: the Local server label no longer covers the store name. Tap ⋯, then Device, to see the server IP address and pairing code."});
     }
 
     private FrameLayout rootView;

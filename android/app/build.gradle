@@ -7,8 +7,8 @@ if (signingFile.exists()) signingProps.load(new FileInputStream(signingFile))
 // Deliverable naming: v<versionName>-Alanzalon-POS.apk (versioned filename
 // only, so the latest build is obvious). Bump BOTH values on every release
 // and keep them in sync with VERSION_CODE/VERSION_NAME in ../build-apk.sh.
-def appVersionCode = 8
-def appVersionName = '1.2.2'
+def appVersionCode = 9
+def appVersionName = '1.2.3'
 
 base {
     archivesName = "v${appVersionName}-Alanzalon-POS"

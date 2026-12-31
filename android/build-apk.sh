@@ -6,8 +6,8 @@
 # only, so the latest build is obvious). Bump BOTH values below on every
 # release and keep them in sync with versionCode/versionName in
 # app/build.gradle.
-VERSION_CODE=8
-VERSION_NAME=1.2.2
+VERSION_CODE=9
+VERSION_NAME=1.2.3
 set -euo pipefail
 BT="$ANDROID_HOME/build-tools/35.0.0"
 AJ="$ANDROID_HOME/platforms/android-35/android.jar"
