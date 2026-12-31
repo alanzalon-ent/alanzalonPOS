@@ -1,0 +1,44 @@
+plugins { id 'com.android.application' }
+
+def signingProps = new Properties()
+def signingFile = file(System.getenv("ALANZALON_SIGNING_PROPERTIES") ?: "${System.getProperty('user.home')}/workspace/alanzalon-android-signing/signing.properties")
+if (signingFile.exists()) signingProps.load(new FileInputStream(signingFile))
+
+// Deliverable naming: v<versionName>-Alanzalon-POS.apk (versioned filename
+// only, so the latest build is obvious). Bump BOTH values on every release
+// and keep them in sync with VERSION_CODE/VERSION_NAME in ../build-apk.sh.
+def appVersionCode = 8
+def appVersionName = '1.2.2'
+
+base {
+    archivesName = "v${appVersionName}-Alanzalon-POS"
+}
+
+android {
+    namespace 'com.alanzalon.enterprise.pos'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.alanzalon.enterprise.pos'
+        minSdk 26
+        targetSdk 34
+        versionCode appVersionCode
+        versionName appVersionName
+    }
+    signingConfigs {
+        release {
+            if (signingProps.getProperty('storeFile')) {
+                storeFile file(signingProps.getProperty('storeFile'))
+                storePassword signingProps.getProperty('storePassword')
+                keyAlias signingProps.getProperty('keyAlias')
+                keyPassword signingProps.getProperty('keyPassword')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (signingProps.getProperty('storeFile')) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
