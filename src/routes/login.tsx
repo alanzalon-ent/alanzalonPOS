@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AppLogo } from "@/components/pos/AppLogo";
+import { playPartnershipSplash } from "@/components/pos/BootSplash";
 import {
   getPosState,
   getStations,
@@ -71,10 +72,12 @@ function Login() {
     try {
       if (mode === "signin") {
         await signIn(email.trim(), password);
+        playPartnershipSplash();
         navigate({ to: "/" });
       } else {
         const data = await signUp(email.trim(), password);
         if (data.session) {
+          playPartnershipSplash();
           navigate({ to: "/" });
         } else {
           setNotice("Account created. Check your email to confirm, then sign in.");
@@ -127,6 +130,10 @@ function Login() {
       includeCart: device === "customer",
     });
     replacePosState(patch, stationStorageKey(snapshot.businessId));
+    playPartnershipSplash({
+      name: snapshot.store?.name ?? "",
+      logo: snapshot.store?.logo ?? null,
+    });
     navigate({ to: devicePath(device) });
   }
 

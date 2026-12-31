@@ -1,76 +1,58 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { appLogoSrc, DEFAULT_APP_LOGO, usePos } from "@/lib/pos-store";
-import { BOOT_SPLASH_TIMELINE as T, findCachedStoreLogo } from "@/lib/boot-splash";
+import { useEffect, useRef, useState } from "react";
+import { DEFAULT_APP_LOGO, usePos } from "@/lib/pos-store";
+import {
+  BOOT_SPLASH_TIMELINE as T,
+  PARTNERSHIP_TIMELINE as P,
+  findCachedStoreBrand,
+  type StoreBrand,
+} from "@/lib/boot-splash";
+import { useT } from "@/lib/i18n";
 
 /**
- * Opening animation, played once per full page load (app cold start /
- * browser refresh), never on in-app navigation:
- * Alanzalon Enterprise logo fades in, swaps ONCE to the store logo when
- * one is uploaded with the app-logo toggle ON, then the splash fades
- * out and the POS is revealed. Purely visual: the POS loads underneath
- * and a hard stop removes the overlay even if the logo image stalls.
+ * Two separate opening animations (Ejay, 2026-12-31):
+ *
+ * 1. <BootSplash/> — before the app opens / before sign-in: the
+ *    Alanzalon Enterprise logo alone flashes for about half a
+ *    second (fade in/out), then the Log In page is revealed. No
+ *    store logo: the store is not known until someone signs in.
+ *    Played once per full page load, never on in-app navigation.
+ *
+ * 2. <PartnershipSplash/> — right after a successful sign-in (or a
+ *    station connect): the client store logo and the Alanzalon
+ *    Enterprise logo slide in side by side with a "×" between
+ *    them, "[Store] × Alanzalon Enterprise / Powered by Alanzalon
+ *    Enterprise" underneath, then fade out into the POS. Triggered
+ *    only by playPartnershipSplash() at the login moment, so a
+ *    plain refresh while already signed in never replays it.
  *
  * Anti-flicker rules (Ejay reported the two logos swapping back and
- * forth several times, fast):
- * - The store-logo candidate is locked once at mount and preloaded
- *   once; it is never re-picked or replaced mid-animation.
- * - The swap decision is latched at the swap moment: only swap if the
- *   store logo image has fully loaded by then. A late load is ignored
- *   instead of popping in during the fade-out.
- * - Loading screens under the splash use <LoadingLogo/>, which shows
- *   one fixed logo, so the fade-out never reveals the opposite logo
- *   and then flips again when cloud settings arrive.
+ * forth several times, fast): each animation latches its logo(s)
+ * once and never re-picks or swaps them mid-animation, and the
+ * loading screens under the flash use <LoadingLogo/> — the fixed
+ * AE logo — so a fade-out never reveals a different logo that then
+ * flips again when cloud settings arrive.
  */
 let playedThisLoad = false;
 
-type Phase = "in" | "swap" | "out" | "done";
-
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect;
-
 /**
- * Fixed logo for the plain loading screens shown while the session /
- * business loads. Resolved once, before first paint, from this
- * device's cached snapshot (store logo when the toggle is ON, else the
- * Alanzalon Enterprise default) and never changes afterwards — unlike
- * the live AppLogo, whose source flips from the default to the store
- * logo when cloud settings land, which read as logo flicker right
- * after the opening animation.
+ * Fixed Alanzalon Enterprise logo for the plain loading screens
+ * shown while the session / business loads. Never the store logo
+ * (that only appears after sign-in, in the partnership animation),
+ * and never changes, so it cannot flicker against the flash.
  */
 export function LoadingLogo({
   className = "size-28 rounded-2xl bg-card object-contain md:size-36",
 }: {
   className?: string;
 }) {
-  const [src, setSrc] = useState<string>(DEFAULT_APP_LOGO);
-  useIsomorphicLayoutEffect(() => {
-    const cached = findCachedStoreLogo(window.localStorage);
-    if (cached) setSrc(cached);
-  }, []);
-  return (
-    <img
-      src={src}
-      alt=""
-      className={className}
-      onError={() => {
-        if (src !== DEFAULT_APP_LOGO) setSrc(DEFAULT_APP_LOGO);
-      }}
-    />
-  );
+  return <img src={DEFAULT_APP_LOGO} alt="" className={className} />;
 }
 
 export function BootSplash() {
-  const settings = usePos((s) => s.settings);
-  const store = usePos((s) => s.store);
-  // Live logo at mount only: the candidate is locked from this (or the
-  // cached snapshot) and never re-read, so later cloud updates cannot
-  // restart or repeat the swap.
-  const mountLiveSrc = useRef(appLogoSrc(settings, store)).current;
-
-  const [phase, setPhase] = useState<Phase>(() => (playedThisLoad ? "done" : "in"));
+  const [phase, setPhase] = useState<"in" | "out" | "done">(() =>
+    playedThisLoad ? "done" : "in",
+  );
   const [entered, setEntered] = useState(false);
-  const [storeLogo, setStoreLogo] = useState<string | null>(null);
-  const [showStore, setShowStore] = useState(false);
 
   useEffect(() => {
     if (playedThisLoad) return;
@@ -80,50 +62,18 @@ export function BootSplash() {
       return;
     }
     let cancelled = false;
-    const timers: number[] = [];
     const raf = window.requestAnimationFrame(() => {
       if (!cancelled) setEntered(true);
     });
-
-    // Lock the one store-logo candidate for this animation: cached
-    // snapshot first (instant, no cloud wait), else the live logo if
-    // settings were already loaded at mount. Preload it once.
-    const candidate =
-      findCachedStoreLogo(window.localStorage) ??
-      (mountLiveSrc !== DEFAULT_APP_LOGO ? mountLiveSrc : null);
-    let candidateReady = false;
-    if (candidate) {
-      setStoreLogo(candidate);
-      const img = new Image();
-      img.onload = () => {
-        candidateReady = true;
-      };
-      img.onerror = () => {
-        // Broken logo URL: hold the default, never block the POS.
-        candidateReady = false;
-      };
-      img.src = candidate;
-      if (img.complete && img.naturalWidth > 0) candidateReady = true;
-    }
-
-    timers.push(
-      window.setTimeout(() => {
-        // Latch the swap decision here, once. If the store logo is
-        // not fully loaded yet, skip the swap entirely rather than
-        // flashing it in late during the fade-out.
-        if (candidateReady) setShowStore(true);
-        setPhase((p) => (p === "in" ? "swap" : p));
-      }, T.swapAtMs),
-    );
-    timers.push(window.setTimeout(() => setPhase("out"), T.fadeOutAtMs));
-    timers.push(window.setTimeout(() => setPhase("done"), T.hardStopMs));
+    const timers = [
+      window.setTimeout(() => setPhase("out"), T.fadeOutAtMs),
+      window.setTimeout(() => setPhase("done"), T.hardStopMs),
+    ];
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(raf);
       timers.forEach((t) => window.clearTimeout(t));
     };
-    // Mount-only by design: mountLiveSrc is a locked ref value.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (phase === "done") return null;
@@ -138,28 +88,230 @@ export function BootSplash() {
         pointerEvents: phase === "out" ? "none" : "auto",
       }}
     >
-      <div className="relative size-36 md:size-44">
-        <img
-          src={DEFAULT_APP_LOGO}
-          alt=""
-          className="absolute inset-0 size-full rounded-3xl bg-card object-contain"
-          style={{
-            opacity: entered && !showStore ? 1 : 0,
-            transform: entered ? "scale(1)" : "scale(0.94)",
-            transition: `opacity ${showStore ? T.swapMs : T.fadeInMs}ms ease-out, transform ${T.fadeInMs}ms ease-out`,
-          }}
-        />
-        {storeLogo !== null && (
+      <img
+        src={DEFAULT_APP_LOGO}
+        alt=""
+        className="size-36 rounded-3xl bg-card object-contain md:size-44"
+        style={{
+          opacity: entered ? 1 : 0,
+          transform: entered ? "scale(1)" : "scale(0.94)",
+          transition: `opacity ${T.fadeInMs}ms ease-out, transform ${T.fadeInMs}ms ease-out`,
+        }}
+      />
+    </div>
+  );
+}
+
+const PARTNERSHIP_EVENT = "alanzalon-partnership-splash";
+
+/**
+ * Play the post-login partnership animation. Call at the sign-in /
+ * station-connect moment, before navigating into the POS. Pass the
+ * store brand when it is already known (station connect reads it
+ * from the Cashier snapshot); otherwise it is resolved from this
+ * device's cached snapshot, then from live settings once the cloud
+ * business lands.
+ */
+export function playPartnershipSplash(partner?: StoreBrand | null) {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(
+    new CustomEvent<StoreBrand | null>(PARTNERSHIP_EVENT, { detail: partner ?? null }),
+  );
+}
+
+interface PartnershipShow {
+  partner: StoreBrand | null;
+  entered: boolean;
+  out: boolean;
+  /** True while holding the AE logo, waiting for the store brand. */
+  waiting: boolean;
+}
+
+function meaningfulBrand(name: string, logo: string): StoreBrand | null {
+  const cleanName = name.trim();
+  const cleanLogo = logo.trim() || null;
+  if (!cleanLogo && (!cleanName || cleanName === "Your Store")) return null;
+  return { name: cleanName, logo: cleanLogo };
+}
+
+export function PartnershipSplash() {
+  const { t } = useT();
+  const store = usePos((s) => s.store);
+  const [show, setShow] = useState<PartnershipShow | null>(null);
+  const [logoFailed, setLogoFailed] = useState(false);
+  const timers = useRef<number[]>([]);
+  const waitingRef = useRef(false);
+  const liveBrandRef = useRef<StoreBrand | null>(null);
+  liveBrandRef.current = meaningfulBrand(store.name ?? "", store.logo ?? "");
+
+  const clearTimers = () => {
+    timers.current.forEach((timer) => window.clearTimeout(timer));
+    timers.current = [];
+  };
+
+  useEffect(() => {
+    const begin = (partner: StoreBrand | null) => {
+      waitingRef.current = false;
+      clearTimers();
+      setLogoFailed(false);
+      setShow({ partner, entered: false, out: false, waiting: false });
+      // Preload the store logo once; the <img> below shows the same
+      // URL, so it paints from cache instead of popping in late.
+      if (partner?.logo) {
+        const img = new Image();
+        img.src = partner.logo;
+      }
+      window.requestAnimationFrame(() =>
+        window.requestAnimationFrame(() =>
+          setShow((s) => (s ? { ...s, entered: true } : s)),
+        ),
+      );
+      timers.current.push(
+        window.setTimeout(
+          () => setShow((s) => (s ? { ...s, out: true } : s)),
+          P.fadeOutAtMs,
+        ),
+        window.setTimeout(() => setShow(null), P.hardStopMs),
+      );
+    };
+
+    const onPlay = (event: Event) => {
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      const given = (event as CustomEvent<StoreBrand | null>).detail;
+      const partner =
+        (given && meaningfulBrand(given.name ?? "", given.logo ?? "")) ??
+        findCachedStoreBrand(window.localStorage) ??
+        liveBrandRef.current;
+      if (partner) {
+        begin(partner);
+        return;
+      }
+      // First sign-in on this device: the store brand arrives with
+      // the cloud settings. Hold the AE logo briefly; the effect
+      // below starts the animation as soon as the brand lands, and
+      // the cap timer plays it AE-only rather than waiting forever.
+      waitingRef.current = true;
+      clearTimers();
+      setLogoFailed(false);
+      setShow({ partner: null, entered: true, out: false, waiting: true });
+      timers.current.push(window.setTimeout(() => begin(null), P.waitForBrandMs));
+    };
+
+    window.addEventListener(PARTNERSHIP_EVENT, onPlay);
+    return () => {
+      window.removeEventListener(PARTNERSHIP_EVENT, onPlay);
+      clearTimers();
+    };
+    // Mount-only listener; live brand is read through liveBrandRef.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Store brand landed while waiting: latch it and play.
+  useEffect(() => {
+    if (!waitingRef.current) return;
+    const brand = liveBrandRef.current;
+    if (!brand) return;
+    waitingRef.current = false;
+    clearTimers();
+    setShow({ partner: brand, entered: false, out: false, waiting: false });
+    window.requestAnimationFrame(() =>
+      window.requestAnimationFrame(() =>
+        setShow((s) => (s ? { ...s, entered: true } : s)),
+      ),
+    );
+    timers.current.push(
+      window.setTimeout(
+        () => setShow((s) => (s ? { ...s, out: true } : s)),
+        P.fadeOutAtMs,
+      ),
+      window.setTimeout(() => setShow(null), P.hardStopMs),
+    );
+  }, [store]);
+
+  if (!show) return null;
+  const { partner, entered, out, waiting } = show;
+  const tile =
+    "size-28 rounded-3xl bg-card object-contain shadow-sm md:size-36";
+  const slide = (fromX: number): React.CSSProperties => ({
+    opacity: entered ? 1 : 0,
+    transform: entered ? "translateX(0) scale(1)" : `translateX(${fromX}px) scale(0.96)`,
+    transition: `opacity ${P.enterMs}ms ease-out, transform ${P.enterMs}ms cubic-bezier(0.22, 1, 0.36, 1)`,
+  });
+
+  return (
+    <div
+      aria-hidden="true"
+      className="fixed inset-0 z-[110] flex items-center justify-center bg-background px-6"
+      style={{
+        opacity: out ? 0 : 1,
+        transition: `opacity ${P.fadeOutMs}ms ease-out`,
+        pointerEvents: out ? "none" : "auto",
+      }}
+    >
+      <div className="flex flex-col items-center text-center">
+        <div dir="ltr" className="flex items-center gap-3 md:gap-4">
+          {partner &&
+            (partner.logo && !logoFailed ? (
+              <img
+                src={partner.logo}
+                alt=""
+                className={tile}
+                style={slide(-28)}
+                onError={() => setLogoFailed(true)}
+              />
+            ) : (
+              <div
+                className={`${tile} grid place-items-center font-display text-5xl font-bold text-primary`}
+                style={slide(-28)}
+              >
+                {(partner.name || "S").charAt(0).toUpperCase()}
+              </div>
+            ))}
+          {partner && (
+            <span
+              className="text-3xl font-light text-muted-foreground md:text-4xl"
+              style={{
+                opacity: entered ? 1 : 0,
+                transition: `opacity ${P.enterMs}ms ease-out 120ms`,
+              }}
+            >
+              ×
+            </span>
+          )}
           <img
-            src={storeLogo}
+            src={DEFAULT_APP_LOGO}
             alt=""
-            className="absolute inset-0 size-full rounded-3xl bg-card object-contain"
-            style={{
-              opacity: showStore ? 1 : 0,
-              transform: showStore ? "scale(1)" : "scale(0.97)",
-              transition: `opacity ${T.swapMs}ms ease-out, transform ${T.swapMs}ms ease-out`,
-            }}
+            className={tile}
+            style={waiting ? undefined : slide(partner ? 28 : 0)}
           />
+        </div>
+        {!waiting && (
+          <>
+            <p
+              dir="ltr"
+              className="mt-6 font-display text-lg font-bold text-foreground md:text-xl"
+              style={{
+                opacity: entered ? 1 : 0,
+                transform: entered ? "translateY(0)" : "translateY(8px)",
+                transition: `opacity ${P.enterMs}ms ease-out 150ms, transform ${P.enterMs}ms ease-out 150ms`,
+              }}
+            >
+              {partner?.name
+                ? `${partner.name} × Alanzalon Enterprise`
+                : "Alanzalon Enterprise"}
+            </p>
+            {partner && (
+              <p
+                className="mt-1 text-sm text-muted-foreground"
+                style={{
+                  opacity: entered ? 1 : 0,
+                  transition: `opacity ${P.enterMs}ms ease-out 250ms`,
+                }}
+              >
+                {t("poweredByAlanzalon")}
+              </p>
+            )}
+          </>
         )}
       </div>
     </div>

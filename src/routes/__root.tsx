@@ -15,7 +15,7 @@ import { useSession } from "../lib/auth";
 import { useStationSession } from "../lib/station-session";
 import { CloudPosProvider } from "../components/pos/CloudPosProvider";
 import { DeviceGate } from "../components/pos/DeviceGate";
-import { BootSplash, LoadingLogo } from "../components/pos/BootSplash";
+import { BootSplash, LoadingLogo, PartnershipSplash } from "../components/pos/BootSplash";
 import { Toaster } from "../components/ui/sonner";
 
 function NotFoundComponent() {
@@ -163,6 +163,7 @@ function RootComponent() {
         </QueryClientProvider>
       )}
       <BootSplash />
+      <PartnershipSplash />
     </>
   );
 }

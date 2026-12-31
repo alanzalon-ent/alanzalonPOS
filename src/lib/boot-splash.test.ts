@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { BOOT_SPLASH_TIMELINE, findCachedStoreLogo } from "./boot-splash";
+import {
+  BOOT_SPLASH_TIMELINE,
+  PARTNERSHIP_TIMELINE,
+  findCachedStoreBrand,
+  findCachedStoreLogo,
+} from "./boot-splash";
 
 const uploaded = "https://example.supabase.co/storage/v1/object/public/store-assets/b/logo.png";
 
@@ -54,11 +59,28 @@ describe("boot splash store logo lookup", () => {
     expect(findCachedStoreLogo(storage)).toBe(uploaded);
   });
 
-  it("keeps the whole animation fast with a hard stop", () => {
+  it("keeps the pre-login AE flash to about half a second", () => {
     const t = BOOT_SPLASH_TIMELINE;
-    expect(t.fadeInMs).toBeLessThan(t.swapAtMs);
-    expect(t.swapAtMs).toBeLessThan(t.fadeOutAtMs);
+    expect(t.fadeInMs).toBeLessThanOrEqual(t.fadeOutAtMs);
     expect(t.fadeOutAtMs + t.fadeOutMs).toBeLessThanOrEqual(t.hardStopMs);
-    expect(t.hardStopMs).toBeLessThanOrEqual(2000);
+    expect(t.hardStopMs).toBeLessThanOrEqual(800);
+  });
+
+  it("keeps the partnership animation short with a hard stop", () => {
+    const t = PARTNERSHIP_TIMELINE;
+    expect(t.enterMs).toBeLessThan(t.fadeOutAtMs);
+    expect(t.fadeOutAtMs + t.fadeOutMs).toBeLessThanOrEqual(t.hardStopMs);
+    expect(t.hardStopMs).toBeLessThanOrEqual(1800);
+    expect(t.waitForBrandMs).toBeLessThanOrEqual(1000);
+  });
+
+  it("finds the cached store brand for the partnership screen, toggle or not", () => {
+    expect(findCachedStoreBrand(fakeStorage({
+      "alanzalon-pos-cloud-user1-biz1": snapshot(uploaded, false),
+    }))).toEqual({ name: "Reminder", logo: uploaded });
+    expect(findCachedStoreBrand(fakeStorage({
+      "alanzalon-pos-cloud-user1-biz1": snapshot("", true),
+    }))).toEqual({ name: "Reminder", logo: null });
+    expect(findCachedStoreBrand(fakeStorage({}))).toBeNull();
   });
 });
