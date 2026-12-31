@@ -17,19 +17,21 @@ export const BOOT_SPLASH_TIMELINE = {
 /**
  * Post-login "partnership" animation timeline (ms): the store logo
  * and the Alanzalon Enterprise logo slide in side by side with a
- * "×" between them, hold briefly, then fade out into the POS.
- * Played once at the login / station-connect moment only, never on
- * a plain page refresh. If the store brand is not known yet (first
- * login on a device), waitForBrandMs caps how long the overlay
- * holds the AE logo while cloud settings land before it plays with
- * whatever it has — the wait never blocks sign-in itself.
+ * handshake between them, the store name and "Powered by Alanzalon
+ * Enterprise" underneath, then fade out into the POS — one second
+ * in total (Ejay, 2026-12-31). Played once at the login /
+ * station-connect moment only, never on a plain page refresh. If
+ * the store brand is not known yet (first login on a device),
+ * waitForBrandMs caps how long the overlay holds the AE logo while
+ * cloud settings land before it plays with whatever it has — the
+ * wait never blocks sign-in itself.
  */
 export const PARTNERSHIP_TIMELINE = {
-  enterMs: 450,
-  fadeOutAtMs: 1250,
-  fadeOutMs: 300,
-  hardStopMs: 1650,
-  waitForBrandMs: 900,
+  enterMs: 350,
+  fadeOutAtMs: 780,
+  fadeOutMs: 220,
+  hardStopMs: 1000,
+  waitForBrandMs: 600,
 } as const;
 
 export interface StoreBrand {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Handshake } from "lucide-react";
 import { DEFAULT_APP_LOGO, usePos } from "@/lib/pos-store";
 import {
   BOOT_SPLASH_TIMELINE as T,
@@ -19,11 +20,12 @@ import { useT } from "@/lib/i18n";
  *
  * 2. <PartnershipSplash/> — right after a successful sign-in (or a
  *    station connect): the client store logo and the Alanzalon
- *    Enterprise logo slide in side by side with a "×" between
- *    them, "[Store] × Alanzalon Enterprise / Powered by Alanzalon
- *    Enterprise" underneath, then fade out into the POS. Triggered
- *    only by playPartnershipSplash() at the login moment, so a
- *    plain refresh while already signed in never replays it.
+ *    Enterprise logo slide in side by side with a handshake
+ *    between them, "[Store] / Powered by Alanzalon Enterprise"
+ *    underneath, then fade out into the POS — one second in total.
+ *    Triggered only by playPartnershipSplash() at the login
+ *    moment, so a plain refresh while already signed in never
+ *    replays it.
  *
  * Anti-flicker rules (Ejay reported the two logos swapping back and
  * forth several times, fast): each animation latches its logo(s)
@@ -269,13 +271,14 @@ export function PartnershipSplash() {
             ))}
           {partner && (
             <span
-              className="text-3xl font-light text-muted-foreground md:text-4xl"
+              className="grid size-14 shrink-0 place-items-center rounded-full bg-card text-primary shadow-sm md:size-16"
               style={{
                 opacity: entered ? 1 : 0,
-                transition: `opacity ${P.enterMs}ms ease-out 120ms`,
+                transform: entered ? "scale(1)" : "scale(0.6)",
+                transition: `opacity ${P.enterMs}ms ease-out 80ms, transform ${P.enterMs}ms cubic-bezier(0.22, 1, 0.36, 1) 80ms`,
               }}
             >
-              ×
+              <Handshake className="size-8 md:size-9" strokeWidth={1.8} />
             </span>
           )}
           <img
@@ -293,19 +296,17 @@ export function PartnershipSplash() {
               style={{
                 opacity: entered ? 1 : 0,
                 transform: entered ? "translateY(0)" : "translateY(8px)",
-                transition: `opacity ${P.enterMs}ms ease-out 150ms, transform ${P.enterMs}ms ease-out 150ms`,
+                transition: `opacity ${P.enterMs}ms ease-out 100ms, transform ${P.enterMs}ms ease-out 100ms`,
               }}
             >
-              {partner?.name
-                ? `${partner.name} × Alanzalon Enterprise`
-                : "Alanzalon Enterprise"}
+              {partner?.name || "Alanzalon Enterprise"}
             </p>
-            {partner && (
+            {partner?.name && (
               <p
                 className="mt-1 text-sm text-muted-foreground"
                 style={{
                   opacity: entered ? 1 : 0,
-                  transition: `opacity ${P.enterMs}ms ease-out 250ms`,
+                  transition: `opacity ${P.enterMs}ms ease-out 180ms`,
                 }}
               >
                 {t("poweredByAlanzalon")}
