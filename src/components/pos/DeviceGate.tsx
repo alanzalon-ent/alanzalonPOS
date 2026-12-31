@@ -136,7 +136,12 @@ function BusinessSetup() {
   );
 }
 
-/** Shown after login (and via Station): pick this screen's role. */
+/**
+ * Device page (⋯ menu -> Device; also shown after login): local-server
+ * connection first (server IP + pairing code on the Cashier, connect /
+ * disconnect on station devices), then pick/switch this screen's role.
+ * The Local server pill no longer lives in the headers.
+ */
 export function DevicePicker() {
   const navigate = useNavigate();
   const { t } = useT();
@@ -159,10 +164,22 @@ export function DevicePicker() {
   return (
     <Centered>
       <div className="rounded-3xl bg-card p-6 shadow-card sm:p-8">
-        <h1 className="font-display text-2xl font-bold">{t("chooseDevice")}</h1>
+        <h1 className="font-display text-2xl font-bold">{t("devicePage")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           {business.name} · {business.role} · {user.email}
         </p>
+        <p className="mt-1 text-sm text-muted-foreground">{t("devicePageHint")}</p>
+        {current && allowed.includes(current) && (
+          <div className="mt-4">
+            <Button variant="secondary" onClick={() => navigate({ to: devicePath(current) })}>
+              {t("backToDisplay")}
+            </Button>
+          </div>
+        )}
+        <div className="mt-6">
+          <LocalConnectionCard />
+        </div>
+        <h2 className="mt-8 font-display text-lg font-bold">{t("chooseDevice")}</h2>
 
         {businesses.length > 1 && (
           <div className="mt-4 space-y-1.5">
@@ -216,9 +233,6 @@ export function DevicePicker() {
         </div>
 
         {error && <p role="alert" className="mt-4 text-sm font-medium text-destructive">{error}</p>}
-        <div className="mt-6">
-          <LocalConnectionCard />
-        </div>
         <div className="mt-6">
           <Button variant="ghost" onClick={async () => { await signOut(); navigate({ to: "/login" }); }}>
             <LogOut /> {t("logOut")}

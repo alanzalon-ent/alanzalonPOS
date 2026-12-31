@@ -11,7 +11,6 @@ import { ShiftModal } from "./ShiftModal";
 import { HistoryPanel } from "./HistoryPanel";
 import { pos, usePos } from "@/lib/pos-store";
 import { useCloudPos } from "./CloudPosProvider";
-import { LocalStatusChip } from "./LocalConnection";
 
 // Cashier Display is the main device. No display tabs in the header:
 // switching displays goes through ⋯ → Station (role-gated picker),
@@ -41,7 +40,6 @@ export function TopNav() {
             </Button>
           </div>
         </div>
-        <LocalStatusChip />
         {/* Action row (Shift / language / Admin / Reports / History / Switch
             device / Log out) is hidden behind this discreet ⋯ menu so the
             main screen stays clean; everything is one tap away. */}
@@ -64,6 +62,7 @@ export function TopNav() {
             <DropdownMenuItem onSelect={() => setPanel("reports")}><Settings />{t("settingsReports")}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setPanel("history")}><History />{t("history")}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => navigate({ to: "/inventory" })}><Boxes />{t("inventory")}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => navigate({ to: "/device" })}><MonitorSmartphone />{t("devicePage")}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => navigate({ to: "/device" })}><MonitorSmartphone />{t("switchDevice")}</DropdownMenuItem>
             {user && (
               <>

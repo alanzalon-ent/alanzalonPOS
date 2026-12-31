@@ -19,35 +19,13 @@ import {
 } from "@/lib/local-transport";
 import { pos, usePos } from "@/lib/pos-store";
 
-/** Small Local / Cloud status chip for Cashier and station headers. */
-export function LocalStatusChip() {
-  const { t } = useT();
-  const status = useLocalStatus();
-  if (status.mode === "off") return null;
-  const local = status.mode === "local" || status.mode === "server";
-  const label = status.mode === "server"
-    ? `${t("localServer")} ${status.ip ?? ""}${status.clients ? ` · ${t("localStationsConnected", { n: status.clients })}` : ""}`
-    : status.mode === "local"
-      ? `${t("localConnected")} ${status.ip ?? ""}`
-      : t("cloudOnly");
-  return (
-    <span
-      className="inline-flex items-center gap-1.5 rounded-full bg-shell-2 px-2.5 py-1 text-[11px] font-semibold text-shell-foreground"
-      title={status.message ?? label}
-    >
-      <span className={`size-2 rounded-full ${local ? "bg-success animate-pulse" : "bg-warning"}`} />
-      {local ? <Wifi className="size-3.5" /> : <WifiOff className="size-3.5" />}
-      <span dir="ltr">{label}</span>
-    </span>
-  );
-}
-
 /**
  * Local (IP / Wi-Fi) connection card.
  * Cashier device: shows the server IP + pairing code stations type in.
  * Station/Customer device: enter the Cashier IP (+ code if it did not
- * arrive via cloud settings) and connect. Shown in Admin -> POS Settings
- * and on the Station picker (station devices cannot open Admin).
+ * arrive via cloud settings) and connect. This is the Device page
+ * (⋯ menu -> Device) content; also shown in Admin -> POS Settings.
+ * The header no longer shows a Local server pill.
  */
 export function LocalConnectionCard() {
   const { t } = useT();
@@ -77,6 +55,10 @@ export function LocalConnectionCard() {
           <Wifi className="size-4" /> {t("localConnection")}
         </h3>
         <p className="text-xs text-muted-foreground">{t("localCashierHint")}</p>
+        <p className="flex items-center gap-2 text-sm font-medium" role="status">
+          <span className={`size-2 rounded-full ${status.mode === "server" ? "bg-success animate-pulse" : "bg-warning"}`} />
+          {status.mode === "server" ? t("localServerRunning") : t("localServerNotRunning")}
+        </p>
         {status.mode === "server" && status.ip ? (
           <div className="space-y-1">
             <p className="text-xs text-muted-foreground">{t("localCashierIp")}</p>
@@ -114,6 +96,14 @@ export function LocalConnectionCard() {
         {pairingCode && canManageCode && (
           <p className="text-xs text-muted-foreground">{t("localRegenerateHint")}</p>
         )}
+        <div className="space-y-1">
+          <p className="text-xs font-semibold">{t("localConnectStepsTitle")}</p>
+          <ol className="list-decimal space-y-1 ps-5 text-xs text-muted-foreground">
+            <li>{t("localStepWifi")}</li>
+            <li>{t("localStepOpenDevice")}</li>
+            <li>{t("localStepTypeIpCode")}</li>
+          </ol>
+        </div>
       </div>
     );
   }

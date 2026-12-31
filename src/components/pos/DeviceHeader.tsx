@@ -7,7 +7,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from "@/components/ui/input";
 import { useCloudPos } from "./CloudPosProvider";
 import { AppLogo } from "./AppLogo";
-import { LocalStatusChip } from "./LocalConnection";
 import { readSavedDevice } from "@/lib/device";
 import { useT, type TKey } from "@/lib/i18n";
 import { usePos, validAdminPin } from "@/lib/pos-store";
@@ -44,7 +43,6 @@ export function DeviceHeader({ labelKey, label }: { labelKey?: TKey; label?: str
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <LocalStatusChip />
           {device === "cashier" && (
             <Button variant="secondary" asChild className="gap-1.5 px-2.5 sm:px-3">
               <Link to="/"><LayoutGrid /><span className="hidden sm:inline">{t("backToCashier")}</span></Link>
@@ -67,6 +65,9 @@ export function DeviceHeader({ labelKey, label }: { labelKey?: TKey; label?: str
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-64">
+              <DropdownMenuItem onSelect={() => navigate({ to: "/device" })}>
+                <MonitorSmartphone />{t("devicePage")}
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => navigate({ to: "/device" })}>
                 <MonitorSmartphone />{t("switchDevice")}
               </DropdownMenuItem>
