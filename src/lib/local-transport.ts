@@ -112,6 +112,52 @@ export function parseLocalEndpoint(input: string): { host: string; port: number 
 export const localBaseUrl = (endpoint: { host: string; port: number }) =>
   `http://${endpoint.host}:${endpoint.port}`;
 
+export class LocalConnectError extends Error {
+  constructor(public kind: "unreachable" | "badCode" | "noSnapshot") {
+    super(kind);
+  }
+}
+
+/**
+ * One-shot snapshot fetch for adding this device as a station from the
+ * Log In page (no account login). The pairing code is the credential;
+ * the business id is learned from the Cashier's snapshot, so it is
+ * only sent when already known. Throws LocalConnectError.
+ */
+export async function fetchLocalSnapshot(
+  endpoint: { host: string; port: number },
+  code: string,
+  businessId?: string,
+): Promise<LocalSnapshot> {
+  let response: Response;
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    response = await fetch(`${localBaseUrl(endpoint)}/state?since=0`, {
+      headers: {
+        "X-Alanzalon-Token": code,
+        ...(businessId ? { "X-Alanzalon-Business": businessId } : {}),
+      },
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+  } catch {
+    throw new LocalConnectError("unreachable");
+  }
+  if (response.status === 401 || response.status === 403) {
+    throw new LocalConnectError("badCode");
+  }
+  if (!response.ok) throw new LocalConnectError("unreachable");
+  const body = (await response.json().catch(() => null)) as
+    | { snapshot?: LocalSnapshot }
+    | null;
+  const snapshot = body?.snapshot;
+  if (!snapshot || snapshot.v !== 1 || !snapshot.businessId) {
+    throw new LocalConnectError("noSnapshot");
+  }
+  return snapshot;
+}
+
 /**
  * Snapshot the Cashier publishes: catalog, settings, store, cart, and the
  * orders stations need — everything still pending (any day) plus today's

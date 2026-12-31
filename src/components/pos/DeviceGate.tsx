@@ -21,7 +21,24 @@ import {
   type DeviceKind,
 } from "@/lib/device";
 import { useT, type TKey } from "@/lib/i18n";
-import { getStations, readLocalPosSnapshot, stationEffectiveProductIds, usePos } from "@/lib/pos-store";
+import {
+  getStations,
+  readLocalPosSnapshot,
+  readStoredPosSnapshot,
+  replacePosState,
+  restoreLocalPos,
+  stationEffectiveProductIds,
+  usePos,
+} from "@/lib/pos-store";
+import { stationDevice } from "@/lib/device";
+import {
+  clearStationSession,
+  saveStationSession,
+  stationStorageKey,
+  useStationSession,
+  type StationSession,
+} from "@/lib/station-session";
+import { saveLocalCodeOverride, saveLocalEndpoint, useLocalStatus } from "@/lib/local-transport";
 
 const fixedDeviceMeta: Record<"cashier" | "customer", { label: TKey; desc: TKey; icon: LucideIcon }> = {
   cashier: { label: "cashierDisplay", desc: "mainDevice", icon: LayoutGrid },
@@ -243,6 +260,130 @@ export function DevicePicker() {
   );
 }
 
+
+/**
+ * Device page for a no-login station device (added via "Connect as
+ * Station" on the Log In page): connection status, switch display,
+ * and disconnect back to the Log In page. Reached via ⋯ -> Device,
+ * behind the Admin PIN in the station header.
+ */
+export function StationDevicePage({ session }: { session: StationSession }) {
+  const navigate = useNavigate();
+  const { t } = useT();
+  const settings = usePos((s) => s.settings);
+  const products = usePos((s) => s.products);
+  const store = usePos((s) => s.store);
+  const status = useLocalStatus();
+  const stations = getStations(settings);
+
+  function choose(device: DeviceKind) {
+    saveStationSession({ ...session, device });
+    navigate({ to: devicePath(device) });
+  }
+
+  function disconnect() {
+    clearStationSession();
+    saveLocalEndpoint(session.businessId, null);
+    saveLocalCodeOverride(session.businessId, null);
+    restoreLocalPos();
+    navigate({ to: "/login", replace: true });
+  }
+
+  return (
+    <Centered>
+      <div className="rounded-3xl bg-card p-6 shadow-card sm:p-8">
+        <h1 className="font-display text-2xl font-bold">{t("devicePage")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {store.name || session.storeName}
+        </p>
+        <p className="mt-2 flex items-center gap-2 text-sm font-medium" role="status">
+          <span className={`size-2 rounded-full ${status.mode === "local" ? "bg-success animate-pulse" : "bg-warning"}`} />
+          {status.mode === "local"
+            ? t("stationConnectedTo", { ip: session.host })
+            : status.message ?? t("stationUnreachable")}
+        </p>
+        <div className="mt-4">
+          <Button variant="secondary" onClick={() => navigate({ to: devicePath(session.device) })}>
+            {t("backToDisplay")}
+          </Button>
+        </div>
+        <h2 className="mt-8 font-display text-lg font-bold">{t("chooseDevice")}</h2>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 md:gap-4">
+          {stations.map((station) => {
+            const device = stationDevice(station.id);
+            const onCount = stationEffectiveProductIds(station, products).length;
+            return (
+              <button
+                key={station.id}
+                type="button"
+                onClick={() => choose(device)}
+                className={`min-h-28 rounded-2xl border p-5 text-start md:p-6 transition hover:border-primary hover:bg-accent ${
+                  session.device === device ? "border-primary bg-accent" : ""
+                }`}
+              >
+                <ChefHat className="size-8 text-primary" />
+                <span className="mt-3 block font-display text-lg font-bold">
+                  {t("stationDisplay", { name: station.name })}
+                </span>
+                <span className="mt-1 block text-sm text-muted-foreground">
+                  {onCount ? t("stationProductsOn", { n: onCount }) : t("stationNoCategories")}
+                </span>
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => choose("customer")}
+            className={`min-h-28 rounded-2xl border p-5 text-start md:p-6 transition hover:border-primary hover:bg-accent ${
+              session.device === "customer" ? "border-primary bg-accent" : ""
+            }`}
+          >
+            <MonitorSmartphone className="size-8 text-primary" />
+            <span className="mt-3 block font-display text-lg font-bold">{t("customerDisplay")}</span>
+            <span className="mt-1 block text-sm text-muted-foreground">{t("customerDeviceDesc")}</span>
+          </button>
+        </div>
+        <div className="mt-6 flex flex-wrap gap-2">
+          <Button variant="ghost" onClick={disconnect}>
+            <LogOut /> {t("stationDisconnect")}
+          </Button>
+        </div>
+      </div>
+    </Centered>
+  );
+}
+
+/**
+ * Gate for a no-login station device: locked to its station/Customer
+ * display plus the Device page, fed only by the Cashier local server.
+ */
+function StationGate({ session, pathname, children }: {
+  session: StationSession;
+  pathname: string;
+  children: ReactNode;
+}) {
+  const navigate = useNavigate();
+  // Restore this station's last snapshot (its own storage key) so a
+  // restart shows the shop right away, then the local poll refreshes it.
+  useMemo(() => {
+    const saved = readStoredPosSnapshot(stationStorageKey(session.businessId));
+    replacePosState(saved ?? {}, stationStorageKey(session.businessId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session.businessId]);
+
+  const allowed = pathname === "/device" || deviceAllowsPath(session.device, pathname);
+  useEffect(() => {
+    if (!allowed) navigate({ to: devicePath(session.device), replace: true });
+  }, [allowed, navigate, session.device]);
+
+  if (!allowed) return <Loading message="Loading…" />;
+  return (
+    <LocalTransportProvider businessId={session.businessId} role="barista" device={session.device}>
+      {pathname === "/device" ? <StationDevicePage session={session} /> : children}
+    </LocalTransportProvider>
+  );
+}
+
 function SyncBanner() {
   const { notice, retrySync } = useCloudPos();
   if (notice.status !== "error" && notice.status !== "offline") return null;
@@ -267,6 +408,7 @@ function SyncBanner() {
 export function DeviceGate({ pathname, children }: { pathname: string; children: ReactNode }) {
   const navigate = useNavigate();
   const { authReady, user, business, businesses, connecting, connect, notice } = useCloudPos();
+  const stationSession = useStationSession();
   // The saved choice is the single source of truth, read synchronously and
   // updated the moment the picker saves a pick. Mirroring it into state via
   // effects raced: picking Cashier from a station navigated to "/" while
@@ -304,6 +446,15 @@ export function DeviceGate({ pathname, children }: { pathname: string; children:
   }, [blocked, validDevice, pathname, user, business, navigate]);
 
   if (pathname === "/login") return <>{children}</>;
+  // No account login, but this device was added as a station: it runs
+  // purely off the Cashier local server. A real login always wins.
+  if (authReady && !user && stationSession) {
+    return (
+      <StationGate session={stationSession} pathname={pathname}>
+        {children}
+      </StationGate>
+    );
+  }
   if (!authReady || !user) return <Loading message="Loading…" />;
   if (connecting && !business) return <Loading message="Connecting to your business…" />;
 

@@ -9,7 +9,9 @@ import { useCloudPos } from "./CloudPosProvider";
 import { AppLogo } from "./AppLogo";
 import { readSavedDevice } from "@/lib/device";
 import { useT, type TKey } from "@/lib/i18n";
-import { usePos, validAdminPin } from "@/lib/pos-store";
+import { restoreLocalPos, usePos, validAdminPin } from "@/lib/pos-store";
+import { clearStationSession, useStationSession } from "@/lib/station-session";
+import { saveLocalCodeOverride, saveLocalEndpoint } from "@/lib/local-transport";
 
 /**
  * Minimal header for station / Customer displays: store name and
@@ -24,6 +26,8 @@ export function DeviceHeader({ labelKey, label }: { labelKey?: TKey; label?: str
   const { t, dir } = useT();
   const store = usePos((s) => s.store);
   const { user, business, signOut } = useCloudPos();
+  const stationSession = useStationSession();
+  const isStationOnly = !user && Boolean(stationSession);
   const device = user && business ? readSavedDevice(user.id, business.id) : null;
   const [pinOpen, setPinOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -72,12 +76,26 @@ export function DeviceHeader({ labelKey, label }: { labelKey?: TKey; label?: str
                 <MonitorSmartphone />{t("switchDevice")}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onSelect={async () => { await signOut(); navigate({ to: "/login" }); }}
-                title={user?.email ?? undefined}
-              >
-                <LogOut />{t("logOut")}
-              </DropdownMenuItem>
+              {isStationOnly && stationSession ? (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    clearStationSession();
+                    saveLocalEndpoint(stationSession.businessId, null);
+                    saveLocalCodeOverride(stationSession.businessId, null);
+                    restoreLocalPos();
+                    navigate({ to: "/login", replace: true });
+                  }}
+                >
+                  <LogOut />{t("stationDisconnect")}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem
+                  onSelect={async () => { await signOut(); navigate({ to: "/login" }); }}
+                  title={user?.email ?? undefined}
+                >
+                  <LogOut />{t("logOut")}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

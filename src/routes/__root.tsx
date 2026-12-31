@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { useSession } from "../lib/auth";
+import { useStationSession } from "../lib/station-session";
 import { CloudPosProvider } from "../components/pos/CloudPosProvider";
 import { DeviceGate } from "../components/pos/DeviceGate";
 import { BootSplash, LoadingLogo } from "../components/pos/BootSplash";
@@ -129,20 +130,23 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
   const { session, loading } = useSession();
+  // A device added as a station (no account login) talks only to the
+  // Cashier local server; its saved station session is enough to enter.
+  const stationSession = useStationSession();
   const pathname = router.state.location.pathname;
 
   useEffect(() => {
     if (loading) return;
-    if (!session && pathname !== "/login") {
+    if (!session && !stationSession && pathname !== "/login") {
       router.navigate({ to: "/login" });
     }
-  }, [loading, session, pathname, router]);
+  }, [loading, session, stationSession, pathname, router]);
 
   // BootSplash stays mounted across the loading -> POS switch so the
   // opening animation plays once per page load without restarting.
   return (
     <>
-      {loading || (!session && pathname !== "/login") ? (
+      {loading || (!session && !stationSession && pathname !== "/login") ? (
         <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4">
           <LoadingLogo />
           <p className="text-sm text-muted-foreground">Loading…</p>
