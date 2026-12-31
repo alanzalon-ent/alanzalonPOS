@@ -275,7 +275,7 @@ export function PartnershipSplash() {
               style={{
                 opacity: entered ? 1 : 0,
                 transform: entered ? "scale(1)" : "scale(0.6)",
-                transition: `opacity ${P.enterMs}ms ease-out 80ms, transform ${P.enterMs}ms cubic-bezier(0.22, 1, 0.36, 1) 80ms`,
+                transition: `opacity ${P.enterMs}ms ease-out 160ms, transform ${P.enterMs}ms cubic-bezier(0.22, 1, 0.36, 1) 160ms`,
               }}
             >
               <Handshake className="size-8 md:size-9" strokeWidth={1.8} />
@@ -296,7 +296,7 @@ export function PartnershipSplash() {
               style={{
                 opacity: entered ? 1 : 0,
                 transform: entered ? "translateY(0)" : "translateY(8px)",
-                transition: `opacity ${P.enterMs}ms ease-out 100ms, transform ${P.enterMs}ms ease-out 100ms`,
+                transition: `opacity ${P.enterMs}ms ease-out 200ms, transform ${P.enterMs}ms ease-out 200ms`,
               }}
             >
               {partner?.name || "Alanzalon Enterprise"}
@@ -306,7 +306,7 @@ export function PartnershipSplash() {
                 className="mt-1 text-sm text-muted-foreground"
                 style={{
                   opacity: entered ? 1 : 0,
-                  transition: `opacity ${P.enterMs}ms ease-out 180ms`,
+                  transition: `opacity ${P.enterMs}ms ease-out 360ms`,
                 }}
               >
                 {t("poweredByAlanzalon")}

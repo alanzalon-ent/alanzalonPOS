@@ -66,11 +66,11 @@ describe("boot splash store logo lookup", () => {
     expect(t.hardStopMs).toBeLessThanOrEqual(800);
   });
 
-  it("keeps the partnership animation to one second with a hard stop", () => {
+  it("keeps the partnership animation to two seconds with a hard stop", () => {
     const t = PARTNERSHIP_TIMELINE;
     expect(t.enterMs).toBeLessThan(t.fadeOutAtMs);
     expect(t.fadeOutAtMs + t.fadeOutMs).toBeLessThanOrEqual(t.hardStopMs);
-    expect(t.hardStopMs).toBeLessThanOrEqual(1000);
+    expect(t.hardStopMs).toBeLessThanOrEqual(2000);
     expect(t.waitForBrandMs).toBeLessThanOrEqual(1000);
   });
 

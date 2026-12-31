@@ -18,7 +18,7 @@ export const BOOT_SPLASH_TIMELINE = {
  * Post-login "partnership" animation timeline (ms): the store logo
  * and the Alanzalon Enterprise logo slide in side by side with a
  * handshake between them, the store name and "Powered by Alanzalon
- * Enterprise" underneath, then fade out into the POS — one second
+ * Enterprise" underneath, then fade out into the POS — two seconds
  * in total (Ejay, 2026-12-31). Played once at the login /
  * station-connect moment only, never on a plain page refresh. If
  * the store brand is not known yet (first login on a device),
@@ -27,10 +27,10 @@ export const BOOT_SPLASH_TIMELINE = {
  * wait never blocks sign-in itself.
  */
 export const PARTNERSHIP_TIMELINE = {
-  enterMs: 350,
-  fadeOutAtMs: 780,
-  fadeOutMs: 220,
-  hardStopMs: 1000,
+  enterMs: 700,
+  fadeOutAtMs: 1560,
+  fadeOutMs: 440,
+  hardStopMs: 2000,
   waitForBrandMs: 600,
 } as const;
 
