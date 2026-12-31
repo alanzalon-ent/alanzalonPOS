@@ -14,8 +14,7 @@ import appCss from "../styles.css?url";
 import { useSession } from "../lib/auth";
 import { CloudPosProvider } from "../components/pos/CloudPosProvider";
 import { DeviceGate } from "../components/pos/DeviceGate";
-import { AppLogo } from "../components/pos/AppLogo";
-import { BootSplash } from "../components/pos/BootSplash";
+import { BootSplash, LoadingLogo } from "../components/pos/BootSplash";
 import { Toaster } from "../components/ui/sonner";
 
 function NotFoundComponent() {
@@ -145,7 +144,7 @@ function RootComponent() {
     <>
       {loading || (!session && pathname !== "/login") ? (
         <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4">
-          <AppLogo className="size-28 rounded-2xl bg-card object-contain md:size-36" />
+          <LoadingLogo />
           <p className="text-sm text-muted-foreground">Loading…</p>
         </div>
       ) : (

@@ -1,30 +1,76 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { appLogoSrc, DEFAULT_APP_LOGO, usePos } from "@/lib/pos-store";
 import { BOOT_SPLASH_TIMELINE as T, findCachedStoreLogo } from "@/lib/boot-splash";
 
 /**
  * Opening animation, played once per full page load (app cold start /
  * browser refresh), never on in-app navigation:
- * Alanzalon Enterprise logo fades in, fast-swaps to the store logo when
+ * Alanzalon Enterprise logo fades in, swaps ONCE to the store logo when
  * one is uploaded with the app-logo toggle ON, then the splash fades
  * out and the POS is revealed. Purely visual: the POS loads underneath
  * and a hard stop removes the overlay even if the logo image stalls.
+ *
+ * Anti-flicker rules (Ejay reported the two logos swapping back and
+ * forth several times, fast):
+ * - The store-logo candidate is locked once at mount and preloaded
+ *   once; it is never re-picked or replaced mid-animation.
+ * - The swap decision is latched at the swap moment: only swap if the
+ *   store logo image has fully loaded by then. A late load is ignored
+ *   instead of popping in during the fade-out.
+ * - Loading screens under the splash use <LoadingLogo/>, which shows
+ *   one fixed logo, so the fade-out never reveals the opposite logo
+ *   and then flips again when cloud settings arrive.
  */
 let playedThisLoad = false;
 
 type Phase = "in" | "swap" | "out" | "done";
 
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+/**
+ * Fixed logo for the plain loading screens shown while the session /
+ * business loads. Resolved once, before first paint, from this
+ * device's cached snapshot (store logo when the toggle is ON, else the
+ * Alanzalon Enterprise default) and never changes afterwards — unlike
+ * the live AppLogo, whose source flips from the default to the store
+ * logo when cloud settings land, which read as logo flicker right
+ * after the opening animation.
+ */
+export function LoadingLogo({
+  className = "size-28 rounded-2xl bg-card object-contain md:size-36",
+}: {
+  className?: string;
+}) {
+  const [src, setSrc] = useState<string>(DEFAULT_APP_LOGO);
+  useIsomorphicLayoutEffect(() => {
+    const cached = findCachedStoreLogo(window.localStorage);
+    if (cached) setSrc(cached);
+  }, []);
+  return (
+    <img
+      src={src}
+      alt=""
+      className={className}
+      onError={() => {
+        if (src !== DEFAULT_APP_LOGO) setSrc(DEFAULT_APP_LOGO);
+      }}
+    />
+  );
+}
+
 export function BootSplash() {
   const settings = usePos((s) => s.settings);
   const store = usePos((s) => s.store);
-  const liveSrc = appLogoSrc(settings, store);
-  const liveRef = useRef(liveSrc);
-  liveRef.current = liveSrc;
+  // Live logo at mount only: the candidate is locked from this (or the
+  // cached snapshot) and never re-read, so later cloud updates cannot
+  // restart or repeat the swap.
+  const mountLiveSrc = useRef(appLogoSrc(settings, store)).current;
 
   const [phase, setPhase] = useState<Phase>(() => (playedThisLoad ? "done" : "in"));
   const [entered, setEntered] = useState(false);
   const [storeLogo, setStoreLogo] = useState<string | null>(null);
-  const [storeLogoReady, setStoreLogoReady] = useState(false);
+  const [showStore, setShowStore] = useState(false);
 
   useEffect(() => {
     if (playedThisLoad) return;
@@ -39,34 +85,33 @@ export function BootSplash() {
       if (!cancelled) setEntered(true);
     });
 
-    // Store logo candidate: cached snapshot first (instant), then the
-    // live state in case the cloud copy lands before the swap moment.
-    const cached = findCachedStoreLogo(window.localStorage);
-    const preloadStoreLogo = () => {
-      const candidate =
-        liveRef.current !== DEFAULT_APP_LOGO ? liveRef.current : cached;
-      if (!candidate) return;
+    // Lock the one store-logo candidate for this animation: cached
+    // snapshot first (instant, no cloud wait), else the live logo if
+    // settings were already loaded at mount. Preload it once.
+    const candidate =
+      findCachedStoreLogo(window.localStorage) ??
+      (mountLiveSrc !== DEFAULT_APP_LOGO ? mountLiveSrc : null);
+    let candidateReady = false;
+    if (candidate) {
+      setStoreLogo(candidate);
       const img = new Image();
       img.onload = () => {
-        if (!cancelled) {
-          setStoreLogo(candidate);
-          setStoreLogoReady(true);
-        }
+        candidateReady = true;
       };
       img.onerror = () => {
         // Broken logo URL: hold the default, never block the POS.
+        candidateReady = false;
       };
       img.src = candidate;
-      if (img.complete && img.naturalWidth > 0) {
-        setStoreLogo(candidate);
-        setStoreLogoReady(true);
-      }
-    };
-    preloadStoreLogo();
+      if (img.complete && img.naturalWidth > 0) candidateReady = true;
+    }
 
     timers.push(
       window.setTimeout(() => {
-        preloadStoreLogo();
+        // Latch the swap decision here, once. If the store logo is
+        // not fully loaded yet, skip the swap entirely rather than
+        // flashing it in late during the fade-out.
+        if (candidateReady) setShowStore(true);
         setPhase((p) => (p === "in" ? "swap" : p));
       }, T.swapAtMs),
     );
@@ -77,10 +122,11 @@ export function BootSplash() {
       window.cancelAnimationFrame(raf);
       timers.forEach((t) => window.clearTimeout(t));
     };
+    // Mount-only by design: mountLiveSrc is a locked ref value.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (phase === "done") return null;
-  const showStore = phase !== "in" && storeLogoReady && storeLogo !== null;
 
   return (
     <div
