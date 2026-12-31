@@ -4,7 +4,8 @@ import { ar } from "date-fns/locale";
 import { useT, type TKey } from "@/lib/i18n";
 import { usePos as usePosLang } from "@/lib/pos-store";
 function useFormat() { const lang = usePosLang((s) => s.language); return (d: Date | number, f: string) => formatDate(d, f, lang === "ar" ? { locale: ar } : {}); }
-import { CalendarIcon, Printer, ReceiptText, Sun, CalendarDays, Wallet } from "lucide-react";
+import { CalendarIcon, Printer, ReceiptText, Settings2, Sun, CalendarDays, Wallet } from "lucide-react";
+import { AdminPinForm, PosSettingsForm } from "./AdminPanel";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -13,7 +14,14 @@ import { computeShiftSummary, CURRENCIES, dayKey, isUnpaidOrder, orderNetSubtota
 import { OrderMetadata } from "./OrderMetadata";
 import { formatDiscrepancy, ShiftReportCard } from "./ShiftReportCard";
 
-export function ReportsPanel({ onClose }: { onClose: () => void }) {
+/**
+ * The single merged settings surface outside Admin (⋯ menu →
+ * "POS Settings / Reports"): the POS Settings form that used to live
+ * inside Admin, together with the report tabs that were already here.
+ * The Admin PIN is asked first, on every opening, before any of it is
+ * shown — merging the surfaces did not remove the protection.
+ */
+export function SettingsReportsPanel({ onClose }: { onClose: () => void }) {
   const orders = usePos((s) => s.orders);
   const shifts = usePos((s) => s.shifts);
   const store = usePos((s) => s.store);
@@ -21,7 +29,8 @@ export function ReportsPanel({ onClose }: { onClose: () => void }) {
   const closedDays = usePos((s) => s.closedDays);
   const { t, tv, lang, dir } = useT();
   const format = useFormat();
-  const [tab, setTab] = useState("Latest Transactions");
+  const [unlocked, setUnlocked] = useState(false);
+  const [tab, setTab] = useState("POS Settings");
   const [date, setDate] = useState<Date>(new Date());
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [printing, setPrinting] = useState(false);
@@ -55,11 +64,14 @@ export function ReportsPanel({ onClose }: { onClose: () => void }) {
     }));
   }
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-    <DialogContent dir={dir} className="flex h-[min(780px,92dvh)] w-[calc(100%-1.5rem)] max-w-4xl flex-col gap-0 overflow-hidden rounded-lg p-0">
-      <header className="border-b px-5 py-4 pe-12"><DialogTitle className="font-display">{t("reportsTitle")}</DialogTitle><DialogDescription className="mt-1 truncate">{store.name}</DialogDescription></header>
-      <nav aria-label={t("reportSections")} className="flex shrink-0 gap-1 overflow-x-auto border-b bg-secondary/50 p-2">{[["Latest Transactions", ReceiptText], ["End of Day", Sun], ["Calendar History", CalendarDays], ["Shift History", Wallet]].map(([name, Icon]) => { const TabIcon = Icon as typeof ReceiptText; return <Button key={String(name)} variant={tab === name ? "default" : "ghost"} className="shrink-0" onClick={() => setTab(String(name))}><TabIcon />{t(({ "Latest Transactions": "latestTransactions", "End of Day": "endOfDay", "Calendar History": "calendarHistory", "Shift History": "shiftHistory" } as Record<string, TKey>)[String(name)] ?? "reports")}</Button>; })}</nav>
+    <DialogContent dir={dir} className={unlocked ? "flex h-[min(780px,92dvh)] w-[calc(100%-1.5rem)] max-w-4xl flex-col gap-0 overflow-hidden rounded-lg p-0" : "w-[calc(100%-1.5rem)] max-w-sm rounded-lg"}>
+      {!unlocked
+        ? <AdminPinForm title={t("settingsReports")} description={store.name} pinId="settings-admin-pin" unlockLabel={t("unlockSettings")} onUnlock={() => setUnlocked(true)} onCancel={onClose} />
+        : <>
+      <header className="border-b px-5 py-4 pe-12"><DialogTitle className="font-display">{t("settingsReports")}</DialogTitle><DialogDescription className="mt-1 truncate">{store.name}</DialogDescription></header>
+      <nav aria-label={t("settingsReports")} className="flex shrink-0 gap-1 overflow-x-auto border-b bg-secondary/50 p-2">{[["POS Settings", Settings2], ["Latest Transactions", ReceiptText], ["End of Day", Sun], ["Calendar History", CalendarDays], ["Shift History", Wallet]].map(([name, Icon]) => { const TabIcon = Icon as typeof ReceiptText; return <Button key={String(name)} variant={tab === name ? "default" : "ghost"} className="shrink-0" onClick={() => setTab(String(name))}><TabIcon />{t(({ "POS Settings": "POS Settings", "Latest Transactions": "latestTransactions", "End of Day": "endOfDay", "Calendar History": "calendarHistory", "Shift History": "shiftHistory" } as Record<string, TKey>)[String(name)] ?? "reports")}</Button>; })}</nav>
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-        {tab === "Shift History" ? (
+        {tab === "POS Settings" ? <PosSettingsForm /> : tab === "Shift History" ? (
           <div className="space-y-3">
             {shifts.map((shift) => {
               const summary = shift.summary ?? computeShiftSummary(shift, orders);
@@ -103,6 +115,7 @@ export function ReportsPanel({ onClose }: { onClose: () => void }) {
         </>}
       </div>
       {printing && <div className="pos-print-report"><h1>{store.name}</h1><p>{store.address}</p><h2>{t("endOfDay")} — {format(reportDate, "MMMM d, yyyy")}</h2><p>{t("totalTransactions")}: {daily.count}</p>{currencies.map((c) => { const group = daily.transactions.filter((o) => (o.currency ?? "PHP") === c); const breakdown = paymentsByMethod(group); return group.length > 0 && <div key={c}><p>{t("grossSales")} ({c}): {peso(group.reduce((s, o) => s + orderNetSubtotal(o), 0), c)}</p><p>{t("collected")} ({c}): {peso(group.reduce((s, o) => s + o.total, 0), c)}</p>{breakdown.map((b) => <p key={b.method}>{tv(b.method)} ({c}): {peso(b.amount, c)}</p>)}</div>; })}<TransactionList orders={daily.transactions} expandAll /><p>Alanzalon Enterprise</p></div>}
+      </>}
     </DialogContent>
   </Dialog>;
 }

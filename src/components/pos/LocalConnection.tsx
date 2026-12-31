@@ -24,7 +24,7 @@ import { getStations, pos, usePos } from "@/lib/pos-store";
  * Cashier device: shows the server IP + pairing code stations type in.
  * Station/Customer device: enter the Cashier IP (+ code if it did not
  * arrive via cloud settings) and connect. This is the Device page
- * (⋯ menu -> Device) content; also shown in Admin -> POS Settings.
+ * (⋯ menu -> Device) content; also shown in POS Settings (⋯ menu -> POS Settings / Reports).
  * The header no longer shows a Local server pill.
  */
 export function LocalConnectionCard() {

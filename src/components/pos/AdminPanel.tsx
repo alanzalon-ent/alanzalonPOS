@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { useT, type TKey } from "@/lib/i18n";
-import { Building2, Boxes, Settings2, Users, Contact, LockKeyhole, Plus, Pencil, Trash2, Save, ArrowLeft, Upload, Loader2, ImageOff, ChefHat } from "lucide-react";
+import { Building2, Boxes, Users, Contact, LockKeyhole, Plus, Pencil, Trash2, Save, ArrowLeft, Upload, Loader2, ImageOff, ChefHat } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCloudPos } from "./CloudPosProvider";
 import { LocalConnectionCard } from "./LocalConnection";
@@ -14,10 +14,12 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 import { CATEGORIES, getPosState, getSpecialRequests, getStations, getVatRate, peso, pos, stationEffectiveProductIds, toggleStationProductSelection, usePos, validAdminPin, vatPercent, type Product, type Category, type Currency, type SpecialRequestPreset, type StationConfig } from "@/lib/pos-store";
 import { applyReminderClient, reminderMenu } from "@/lib/reminder-client";
 
+// POS Settings no longer lives inside Admin: it was merged into the
+// single "POS Settings / Reports" surface outside Admin (⋯ menu, still
+// behind the Admin PIN) so there is only one copy of those settings.
 const sections = [
   { name: "Store Details", icon: Building2 },
   { name: "Product Details & Inventory", icon: Boxes },
-  { name: "POS Settings", icon: Settings2 },
   { name: "Stations", icon: ChefHat },
   { name: "Staffs Management", icon: Users },
   { name: "Customer Details", icon: Contact },
@@ -26,23 +28,13 @@ const sections = [
 export function AdminPanel({ onClose }: { onClose: () => void }) {
   const { t, dir } = useT();
   const [unlocked, setUnlocked] = useState(false);
-  const [pin, setPin] = useState("");
-  const [error, setError] = useState("");
   const [tab, setTab] = useState<(typeof sections)[number]["name"]>("Store Details");
   const store = usePos((s) => s.store);
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
     <DialogContent dir={dir} className={unlocked ? "flex h-[min(780px,92dvh)] w-[calc(100%-1.5rem)] max-w-5xl flex-col gap-0 overflow-hidden rounded-lg p-0" : "w-[calc(100%-1.5rem)] max-w-sm rounded-lg"}>
-      {!unlocked ? <>
-        <div className="mx-auto grid size-14 place-items-center rounded-lg bg-accent text-accent-foreground"><LockKeyhole className="size-7" /></div>
-        <DialogTitle className="text-center font-display">{t("adminAccess")}</DialogTitle>
-        <DialogDescription className="text-center">{store.name}</DialogDescription>
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (validAdminPin(pin)) { setUnlocked(true); setError(""); } else { setError(t("wrongPin")); setPin(""); } }}>
-          <label className="block text-sm font-medium" htmlFor="admin-pin">{t("pin")}</label>
-          <Input id="admin-pin" type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={(e) => { setPin(e.target.value.replace(/\D/g, "")); setError(""); }} className="h-14 text-center text-2xl" autoFocus />
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <Button className="w-full" type="submit" disabled={pin.length !== 4}><LockKeyhole />{t("unlock")}</Button>
-        </form>
-      </> : <>
+      {!unlocked
+        ? <AdminPinForm title={t("adminAccess")} description={store.name} pinId="admin-pin" unlockLabel={t("unlock")} onUnlock={() => setUnlocked(true)} />
+        : <>
         <header className="border-b px-5 py-4 pe-12"><DialogTitle className="font-display">{t("administration")}</DialogTitle><DialogDescription className="mt-1 truncate">{store.name} · Alanzalon Enterprise</DialogDescription></header>
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <nav aria-label={t("adminSections")} className="flex shrink-0 gap-1 overflow-x-auto border-b bg-secondary/50 p-2 md:w-56 md:flex-col md:border-e md:border-b-0">
@@ -52,7 +44,6 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
             <h2 className="mb-5 font-display text-xl font-semibold">{t(tab)}</h2>
             {tab === "Store Details" && <StoreForm />}
             {tab === "Product Details & Inventory" && <ProductManager />}
-            {tab === "POS Settings" && <SettingsForm />}
             {tab === "Stations" && <StationManager />}
             {tab === "Staffs Management" && <PeopleManager kind="staff" />}
             {tab === "Customer Details" && <PeopleManager kind="customers" />}
@@ -61,6 +52,37 @@ export function AdminPanel({ onClose }: { onClose: () => void }) {
       </>}
     </DialogContent>
   </Dialog>;
+}
+
+/**
+ * Shared Admin PIN gate (existing PIN mechanism, no new PIN system).
+ * Used by Admin itself and by the merged POS Settings / Reports surface
+ * outside Admin: the PIN is asked on every opening, before any of the
+ * protected content is shown.
+ */
+export function AdminPinForm({ title, description, pinId, unlockLabel, onUnlock, onCancel }: {
+  title: string;
+  description: string;
+  pinId: string;
+  unlockLabel: string;
+  onUnlock: () => void;
+  onCancel?: () => void;
+}) {
+  const { t } = useT();
+  const [pin, setPin] = useState("");
+  const [error, setError] = useState("");
+  return <>
+    <div className="mx-auto grid size-14 place-items-center rounded-lg bg-accent text-accent-foreground"><LockKeyhole className="size-7" /></div>
+    <DialogTitle className="text-center font-display">{title}</DialogTitle>
+    <DialogDescription className="text-center">{description}</DialogDescription>
+    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (validAdminPin(pin)) { setError(""); onUnlock(); } else { setError(t("wrongPin")); setPin(""); } }}>
+      <label className="block text-sm font-medium" htmlFor={pinId}>{t("pin")}</label>
+      <Input id={pinId} type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={pin} onChange={(e) => { setPin(e.target.value.replace(/\D/g, "")); setError(""); }} className="h-14 text-center text-2xl" autoFocus />
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <Button className="w-full" type="submit" disabled={pin.length !== 4}><LockKeyhole />{unlockLabel}</Button>
+      {onCancel && <Button className="w-full" type="button" variant="ghost" onClick={onCancel}>{t("cancel")}</Button>}
+    </form>
+  </>;
 }
 
 function StoreForm() {
@@ -187,7 +209,13 @@ function ProductManager() {
   </div>;
 }
 
-function SettingsForm() {
+/**
+ * The one and only POS Settings form (discounts, app-logo toggle,
+ * currency, VAT, payment options, special-request presets, local
+ * connection). Shown in the merged "POS Settings / Reports" surface
+ * outside Admin, behind the Admin PIN — not duplicated inside Admin.
+ */
+export function PosSettingsForm() {
   const { t, dir } = useT();
   const settings = usePos((s) => s.settings);
   const [draft, setDraft] = useState(settings);

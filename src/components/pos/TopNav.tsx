@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AdminPanel } from "./AdminPanel";
 import { AppLogo } from "./AppLogo";
-import { ReportsPanel } from "./ReportsPanel";
+import { SettingsReportsPanel } from "./ReportsPanel";
 import { ShiftModal } from "./ShiftModal";
 import { HistoryPanel } from "./HistoryPanel";
 import { pos, usePos } from "@/lib/pos-store";
@@ -19,7 +19,7 @@ import { useCloudPos } from "./CloudPosProvider";
 export function TopNav() {
   const navigate = useNavigate();
   const { user, signOut } = useCloudPos();
-  const [panel, setPanel] = useState<"admin" | "reports" | "shift" | "history" | null>(null);
+  const [panel, setPanel] = useState<"admin" | "settings" | "shift" | "history" | null>(null);
   const store = usePos((s) => s.store);
   const activeShift = usePos((s) => s.activeShift);
   const storageError = usePos((s) => s.storageError);
@@ -60,7 +60,9 @@ export function TopNav() {
               <Languages />{t("language")}
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setPanel("admin")}><LockKeyhole />{t("admin")}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setPanel("reports")}><Settings />{t("settingsReports")}</DropdownMenuItem>
+            {/* One merged settings surface outside Admin: POS Settings
+                (formerly an Admin tab) + Reports, Admin PIN first. */}
+            <DropdownMenuItem onSelect={() => setPanel("settings")}><Settings />{t("settingsReports")}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setPanel("history")}><History />{t("history")}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => navigate({ to: "/inventory" })}><Boxes />{t("inventory")}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => navigate({ to: "/device" })}><MonitorSmartphone />{t("devicePage")}</DropdownMenuItem>
@@ -77,7 +79,7 @@ export function TopNav() {
       </div>
       {storageError && <p role="alert" className="bg-destructive px-4 py-2 text-xs text-destructive-foreground">{t("storageError")}</p>}
       {panel === "admin" && <AdminPanel onClose={() => setPanel(null)} />}
-      {panel === "reports" && <ReportsPanel onClose={() => setPanel(null)} />}
+      {panel === "settings" && <SettingsReportsPanel onClose={() => setPanel(null)} />}
       {panel === "shift" && <ShiftModal onClose={() => setPanel(null)} />}
       {panel === "history" && <HistoryPanel onClose={() => setPanel(null)} />}
     </header>
