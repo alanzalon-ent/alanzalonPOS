@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   allowedDevices,
+  clearSavedDevices,
+  customerDisplayScopeForStation,
+  customerDisplayScopeForUser,
   deviceAllowsPath,
   devicePath,
-  deviceRedirectPath,
   parseDeviceChoice,
+  readCustomerDisplay,
   readSavedDevice,
+  resolveLoggedInDevice,
+  saveCustomerDisplay,
   saveDevice,
   stationDevice,
   stationLines,
@@ -77,23 +82,37 @@ describe("saved device choice", () => {
     expect(parseDeviceChoice(null)).toBeNull();
   });
 
-  it("a fresh Cashier pick is never redirected back to the previous station", () => {
-    const allowed = allowedDevices("owner");
-    // Regression: saved device was Bar, owner picks Cashier and lands on
-    // "/". The gate render based on the stale station must not redirect.
-    expect(deviceRedirectPath("station:bar", "cashier", "/", allowed)).toBeNull();
-    expect(deviceRedirectPath("cashier", "cashier", "/", allowed)).toBeNull();
-    // Same for picking Customer or another station from a station.
-    expect(deviceRedirectPath("station:bar", "customer", "/display", allowed)).toBeNull();
-    expect(deviceRedirectPath("station:bar", "station:kitchen", "/station/kitchen", allowed)).toBeNull();
-    // No fresh pick: a station opening a page it may not see still goes home.
-    expect(deviceRedirectPath("station:bar", "station:bar", "/", allowed)).toBe("/station/bar");
-    expect(deviceRedirectPath("customer", "customer", "/", allowed)).toBe("/display");
-    expect(deviceRedirectPath("station:bar", "station:bar", "/device", allowed)).toBeNull();
-    expect(deviceRedirectPath(null, null, "/", allowed)).toBeNull();
+  it("a fresh log in lands on the Cashier; a legacy picker choice is honored until cleared", () => {
+    // No saved choice (fresh log in clears it): straight to Cashier.
+    expect(resolveLoggedInDevice("owner", null)).toBe("cashier");
+    expect(resolveLoggedInDevice("admin", null)).toBe("cashier");
+    expect(resolveLoggedInDevice("cashier", null)).toBe("cashier");
+    // A display saved by the old picker stays for the current session
+    // so a station/customer screen does not suddenly become Cashier.
+    expect(resolveLoggedInDevice("owner", "station:bar")).toBe("station:bar");
+    expect(resolveLoggedInDevice("owner", "customer")).toBe("customer");
+    // A saved choice the role may not run, or a deleted station, falls
+    // back to the Cashier instead of reviving the picker.
+    expect(resolveLoggedInDevice("cashier", "station:bar")).toBe("cashier");
+    expect(resolveLoggedInDevice("owner", "station:deleted", [])).toBe("cashier");
+    // Barista accounts never gain the Cashier: first allowed display.
+    expect(resolveLoggedInDevice("barista", null)).toBe("station:bar");
+    expect(resolveLoggedInDevice("barista", "cashier")).toBe("station:bar");
+    expect(resolveLoggedInDevice("barista", null, [])).toBe("customer");
   });
 
-  it("picking a device updates the saved choice and notifies subscribers", () => {
+  it("clearing saved choices forgets every business for the user only", () => {
+    saveDevice("user-clear", "biz-1", "station:bar");
+    saveDevice("user-clear", "biz-2", "customer");
+    saveDevice("user-keep", "biz-1", "station:kitchen");
+    clearSavedDevices("user-clear");
+    expect(readSavedDevice("user-clear", "biz-1")).toBeNull();
+    expect(readSavedDevice("user-clear", "biz-2")).toBeNull();
+    expect(readSavedDevice("user-keep", "biz-1")).toBe("station:kitchen");
+    clearSavedDevices("user-keep");
+  });
+
+  it("saving a legacy choice updates it and notifies subscribers", () => {
     let notifications = 0;
     const unsubscribe = subscribeDeviceChoice(() => { notifications += 1; });
     saveDevice("user-1", "biz-1", "station:bar");
@@ -107,6 +126,22 @@ describe("saved device choice", () => {
     expect(notifications).toBe(2);
     // Choices are per user+business.
     expect(readSavedDevice("user-1", "biz-2")).toBeNull();
+  });
+
+  it("customer display toggle persists per scope and defaults Off", () => {
+    const userScope = customerDisplayScopeForUser("user-toggle", "biz-1");
+    const stationScope = customerDisplayScopeForStation("biz-1");
+    expect(readCustomerDisplay(userScope)).toBe(false);
+    saveCustomerDisplay(userScope, true);
+    expect(readCustomerDisplay(userScope)).toBe(true);
+    // Station scope is independent of the logged-in scope.
+    expect(readCustomerDisplay(stationScope)).toBe(false);
+    saveCustomerDisplay(stationScope, true);
+    expect(readCustomerDisplay(stationScope)).toBe(true);
+    saveCustomerDisplay(userScope, false);
+    expect(readCustomerDisplay(userScope)).toBe(false);
+    expect(readCustomerDisplay(stationScope)).toBe(true);
+    saveCustomerDisplay(stationScope, false);
   });
 
   it("custom stations appear in role gating; deleted stations do not", () => {

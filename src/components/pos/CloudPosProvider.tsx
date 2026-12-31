@@ -4,6 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { restoreLocalPos } from "@/lib/pos-store";
+import { clearSavedDevices } from "@/lib/device";
 import type { BusinessRole } from "@/lib/cloud-pos-data";
 import { CloudPosSession, type CloudSyncNotice } from "@/lib/cloud-pos-sync";
 import {
@@ -234,6 +235,9 @@ export function CloudPosProvider({ children, queryClient }: { children: ReactNod
   }, [businesses, connect, user]);
 
   const signOut = useCallback(async () => {
+    // Forget any legacy picker display choice: the next log in on this
+    // device lands straight on the Cashier.
+    if (user) clearSavedDevices(user.id);
     await queryClient.cancelQueries();
     queryClient.clear();
     ++connectionVersion.current;
@@ -251,7 +255,7 @@ export function CloudPosProvider({ children, queryClient }: { children: ReactNod
     setBusinesses([]);
     setNotice(initialNotice);
     await navigate({ to: "/login", replace: true });
-  }, [navigate, queryClient]);
+  }, [navigate, queryClient, user]);
 
   // Clear Offline indicator + flush queued changes when internet returns;
   // show it immediately when the connection drops mid-shift.

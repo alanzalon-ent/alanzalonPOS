@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCloudPos } from "./CloudPosProvider";
-import { readSavedDevice } from "@/lib/device";
+import { readSavedDevice, resolveLoggedInDevice } from "@/lib/device";
 import { useT } from "@/lib/i18n";
 import {
   generatePairingCode,
@@ -17,7 +17,7 @@ import {
   saveLocalEndpoint,
   useLocalStatus,
 } from "@/lib/local-transport";
-import { pos, usePos } from "@/lib/pos-store";
+import { getStations, pos, usePos } from "@/lib/pos-store";
 
 /**
  * Local (IP / Wi-Fi) connection card.
@@ -41,7 +41,11 @@ export function LocalConnectionCard() {
   const [error, setError] = useState("");
 
   if (!user || !business) return null;
-  const device = readSavedDevice(user.id, business.id);
+  const device = resolveLoggedInDevice(
+    business.role,
+    readSavedDevice(user.id, business.id),
+    getStations(settings),
+  );
   const isCashier = device === "cashier";
   const pairingCode = isValidPairingCode(settings.localPairingCode)
     ? settings.localPairingCode

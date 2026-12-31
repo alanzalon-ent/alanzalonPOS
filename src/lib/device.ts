@@ -51,7 +51,7 @@ export function devicePath(device: DeviceKind): string {
   return `/station/${encodeURIComponent(deviceStationId(device) ?? "")}`;
 }
 
-/** Which display devices an account role may choose after login. */
+/** Which display devices an account role may run after login. */
 export function allowedDevices(role: BusinessRole, stations: StationConfig[] = defaultStations()): DeviceKind[] {
   const stationDevices = stations.map((s) => stationDevice(s.id));
   switch (role) {
@@ -66,9 +66,29 @@ export function allowedDevices(role: BusinessRole, stations: StationConfig[] = d
 }
 
 /**
- * Pages a chosen device may open. The cashier main device may open every
- * page (it is the admin device); the other displays are locked to their
- * own page plus the device picker (so staff can switch / log out).
+ * The display a logged-in device runs. There is no device picker any
+ * more: a fresh log in clears the saved choice (see clearSavedDevices)
+ * and lands straight on the Cashier, while stations join through
+ * "Connect as Station" on the Log In page. A choice saved by the old
+ * picker is honored for the rest of the current signed-in session so a
+ * station/customer screen does not suddenly become the Cashier; logging
+ * out clears it. Roles that may not run the Cashier (barista) fall back
+ * to their first allowed display instead of gaining Cashier access.
+ */
+export function resolveLoggedInDevice(
+  role: BusinessRole,
+  savedDevice: DeviceKind | null,
+  stations: StationConfig[] = defaultStations(),
+): DeviceKind {
+  const allowed = allowedDevices(role, stations);
+  if (savedDevice && allowed.includes(savedDevice)) return savedDevice;
+  return allowed.includes("cashier") ? "cashier" : (allowed[0] ?? "customer");
+}
+
+/**
+ * Pages a device may open. The cashier main device may open every page
+ * (it is the admin device); the other displays are locked to their own
+ * page plus the Device page (connection status / disconnect / log out).
  * Legacy /bar and /kitchen URLs still work for the default stations.
  */
 export function deviceAllowsPath(device: DeviceKind, pathname: string): boolean {
@@ -84,13 +104,10 @@ export function deviceStorageKey(userId: string, businessId: string) {
 }
 
 /**
- * The device choice is an external store: localStorage is the persisted
- * copy, an in-memory copy covers browsers where storage is blocked/full,
- * and subscribers (DeviceGate) are notified synchronously on every pick.
- * This matters because the gate must never act on a stale choice: picking
- * Cashier while the saved device was a station used to race — the gate
- * still held the station, saw "/" as blocked for it, and redirected back
- * to the station display before its state caught up with the pick.
+ * The legacy device choice is an external store: localStorage is the
+ * persisted copy, an in-memory copy covers browsers where storage is
+ * blocked/full, and subscribers (DeviceGate) are notified synchronously
+ * when it is cleared on log in / log out.
  */
 const deviceListeners = new Set<() => void>();
 const memoryDeviceChoice = new Map<string, DeviceKind>();
@@ -104,7 +121,7 @@ export function subscribeDeviceChoice(listener: () => void): () => void {
   deviceListeners.add(listener);
   if (typeof window !== "undefined" && !storageListenerAttached) {
     storageListenerAttached = true;
-    // A pick in another tab wins over this tab's in-memory copy.
+    // A change in another tab wins over this tab's in-memory copy.
     window.addEventListener("storage", (event) => {
       if (event.key) memoryDeviceChoice.delete(event.key);
       notifyDeviceChoice();
@@ -137,21 +154,102 @@ export function saveDevice(userId: string, businessId: string, device: DeviceKin
 }
 
 /**
- * Where the gate should redirect a locked device that opened a page it may
- * not see — or null to stay. A fresh explicit pick (`savedDevice`) always
- * wins over a stale in-state device: if they differ, the pick is still
- * being applied and no redirect may fire.
+ * Forget every legacy picker choice for this user (all businesses).
+ * Called on a fresh log in and on log out, so the next log in lands
+ * straight on the Cashier instead of reviving an old station/customer
+ * pick. A still-signed-in session keeps its saved display until then.
  */
-export function deviceRedirectPath(
-  device: DeviceKind | null,
-  savedDevice: DeviceKind | null,
-  pathname: string,
-  allowed: DeviceKind[],
-): string | null {
-  if (savedDevice !== device) return null;
-  if (!device || !allowed.includes(device)) return null;
-  if (pathname === "/device" || deviceAllowsPath(device, pathname)) return null;
-  return devicePath(device);
+export function clearSavedDevices(userId: string) {
+  const prefix = `alanzalon-pos-device-${userId}-`;
+  for (const key of [...memoryDeviceChoice.keys()]) {
+    if (key.startsWith(prefix)) memoryDeviceChoice.delete(key);
+  }
+  if (typeof window !== "undefined") {
+    try {
+      const keys: string[] = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (key?.startsWith(prefix)) keys.push(key);
+      }
+      for (const key of keys) localStorage.removeItem(key);
+    } catch {
+      /* Storage blocked: the in-memory copy above is already cleared. */
+    }
+  }
+  notifyDeviceChoice();
+}
+
+/** Forget the legacy picker choice for one user+business. */
+export function clearSavedDevice(userId: string, businessId: string) {
+  const key = deviceStorageKey(userId, businessId);
+  memoryDeviceChoice.delete(key);
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      /* Storage blocked: the in-memory copy above is already cleared. */
+    }
+  }
+  notifyDeviceChoice();
+}
+
+/**
+ * Customer display toggle (Device page): a persisted per-device
+ * override on top of the device's base role. On shows the Customer
+ * display; Off returns to the base role (Cashier when logged in, the
+ * chosen station for a station session). It is separate from the base
+ * role so a Cashier device flipped to Customer display keeps running
+ * the local server and shows its own cart.
+ */
+export const customerDisplayScopeForUser = (userId: string, businessId: string) =>
+  `user-${userId}-${businessId}`;
+export const customerDisplayScopeForStation = (businessId: string) =>
+  `station-${businessId}`;
+const customerDisplayStorageKey = (scope: string) =>
+  `alanzalon-pos-customer-display-${scope}`;
+
+const customerDisplayListeners = new Set<() => void>();
+const memoryCustomerDisplay = new Map<string, boolean>();
+let customerDisplayStorageListenerAttached = false;
+
+function notifyCustomerDisplay() {
+  for (const listener of [...customerDisplayListeners]) listener();
+}
+
+export function subscribeCustomerDisplay(listener: () => void): () => void {
+  customerDisplayListeners.add(listener);
+  if (typeof window !== "undefined" && !customerDisplayStorageListenerAttached) {
+    customerDisplayStorageListenerAttached = true;
+    window.addEventListener("storage", (event) => {
+      if (event.key) memoryCustomerDisplay.delete(event.key);
+      notifyCustomerDisplay();
+    });
+  }
+  return () => customerDisplayListeners.delete(listener);
+}
+
+export function readCustomerDisplay(scope: string): boolean {
+  const key = customerDisplayStorageKey(scope);
+  const memory = memoryCustomerDisplay.get(key);
+  if (memory !== undefined) return memory;
+  if (typeof window === "undefined") return false;
+  try {
+    return localStorage.getItem(key) === "on";
+  } catch {
+    return false;
+  }
+}
+
+export function saveCustomerDisplay(scope: string, on: boolean) {
+  const key = customerDisplayStorageKey(scope);
+  memoryCustomerDisplay.set(key, on);
+  try {
+    if (on) localStorage.setItem(key, "on");
+    else localStorage.removeItem(key);
+  } catch {
+    /* Storage blocked/full: the in-memory copy still applies this session. */
+  }
+  notifyCustomerDisplay();
 }
 
 /**

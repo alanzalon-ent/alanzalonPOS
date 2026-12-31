@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { LayoutGrid, LockKeyhole, LogOut, MonitorSmartphone, MoreVertical } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -7,16 +7,24 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input } from "@/components/ui/input";
 import { useCloudPos } from "./CloudPosProvider";
 import { AppLogo } from "./AppLogo";
-import { readSavedDevice } from "@/lib/device";
+import {
+  customerDisplayScopeForStation,
+  customerDisplayScopeForUser,
+  readCustomerDisplay,
+  readSavedDevice,
+  resolveLoggedInDevice,
+  saveCustomerDisplay,
+  subscribeCustomerDisplay,
+} from "@/lib/device";
 import { useT, type TKey } from "@/lib/i18n";
-import { restoreLocalPos, usePos, validAdminPin } from "@/lib/pos-store";
+import { getStations, restoreLocalPos, usePos, validAdminPin } from "@/lib/pos-store";
 import { clearStationSession, useStationSession } from "@/lib/station-session";
 import { saveLocalCodeOverride, saveLocalEndpoint } from "@/lib/local-transport";
 
 /**
  * Minimal header for station / Customer displays: store name and
  * device label only — no prices, admin, reports, settings or inventory.
- * Station and Log out are hidden behind the discreet ⋯ menu
+ * Device and Log out are hidden behind the discreet ⋯ menu
  * (same style as the Cashier header), and tapping ⋯ asks for the
  * Admin PIN first so staff/customers cannot easily leave the display.
  * The menu re-locks every time it closes.
@@ -25,10 +33,26 @@ export function DeviceHeader({ labelKey, label }: { labelKey?: TKey; label?: str
   const navigate = useNavigate();
   const { t, dir } = useT();
   const store = usePos((s) => s.store);
+  const settings = usePos((s) => s.settings);
   const { user, business, signOut } = useCloudPos();
   const stationSession = useStationSession();
   const isStationOnly = !user && Boolean(stationSession);
-  const device = user && business ? readSavedDevice(user.id, business.id) : null;
+  const device = user && business
+    ? resolveLoggedInDevice(business.role, readSavedDevice(user.id, business.id), getStations(settings))
+    : null;
+  const customerDisplayOn = useSyncExternalStore(
+    subscribeCustomerDisplay,
+    () => {
+      if (user && business) {
+        return readCustomerDisplay(customerDisplayScopeForUser(user.id, business.id));
+      }
+      if (stationSession) {
+        return readCustomerDisplay(customerDisplayScopeForStation(stationSession.businessId));
+      }
+      return false;
+    },
+    () => false,
+  );
   const [pinOpen, setPinOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [pin, setPin] = useState("");
@@ -47,7 +71,7 @@ export function DeviceHeader({ labelKey, label }: { labelKey?: TKey; label?: str
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          {device === "cashier" && (
+          {device === "cashier" && !customerDisplayOn && (
             <Button variant="secondary" asChild className="gap-1.5 px-2.5 sm:px-3">
               <Link to="/"><LayoutGrid /><span className="hidden sm:inline">{t("backToCashier")}</span></Link>
             </Button>
@@ -72,13 +96,14 @@ export function DeviceHeader({ labelKey, label }: { labelKey?: TKey; label?: str
               <DropdownMenuItem onSelect={() => navigate({ to: "/device" })}>
                 <MonitorSmartphone />{t("devicePage")}
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => navigate({ to: "/device" })}>
-                <MonitorSmartphone />{t("switchDevice")}
-              </DropdownMenuItem>
               <DropdownMenuSeparator />
               {isStationOnly && stationSession ? (
                 <DropdownMenuItem
                   onSelect={() => {
+                    saveCustomerDisplay(
+                      customerDisplayScopeForStation(stationSession.businessId),
+                      false,
+                    );
                     clearStationSession();
                     saveLocalEndpoint(stationSession.businessId, null);
                     saveLocalCodeOverride(stationSession.businessId, null);

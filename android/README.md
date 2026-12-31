@@ -79,8 +79,9 @@ How it works:
   POS Settings shows the Cashier **IP address + 6-digit pairing code**
   (auto-created by an owner/admin Cashier; syncs via settings, so
   stations usually learn the code from the cloud automatically).
-- Station/Customer device: Station picker (or Admin on Cashier) ->
-  Local connection card -> type the Cashier IP -> Connect. The device
+- Station/Customer device: "Connect as Station" on the Log In page ->
+  type the Cashier IP + pairing code -> choose its station/Customer
+  display. The device
   long-polls `GET /state` and POSTs Mark Ready / Recall to `/action`.
   The Cashier applies actions to the shared store, so they also enter
   the normal cloud queue. Customer display also receives the Cashier

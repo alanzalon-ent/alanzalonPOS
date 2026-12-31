@@ -13,8 +13,9 @@ import { pos, usePos } from "@/lib/pos-store";
 import { useCloudPos } from "./CloudPosProvider";
 
 // Cashier Display is the main device. No display tabs in the header:
-// switching displays goes through ⋯ → Station (role-gated picker),
-// and Inventory lives in the ⋯ menu too, so the main screen stays clean.
+// stations join through "Connect as Station" on the Log In page, the
+// Device page (⋯ menu) holds the local-server connection info, and
+// Inventory lives in the ⋯ menu too, so the main screen stays clean.
 export function TopNav() {
   const navigate = useNavigate();
   const { user, signOut } = useCloudPos();
@@ -40,8 +41,8 @@ export function TopNav() {
             </Button>
           </div>
         </div>
-        {/* Action row (Shift / language / Admin / Reports / History / Switch
-            device / Log out) is hidden behind this discreet ⋯ menu so the
+        {/* Action row (Shift / language / Admin / Reports / History / Device
+            / Log out) is hidden behind this discreet ⋯ menu so the
             main screen stays clean; everything is one tap away. */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -63,7 +64,6 @@ export function TopNav() {
             <DropdownMenuItem onSelect={() => setPanel("history")}><History />{t("history")}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => navigate({ to: "/inventory" })}><Boxes />{t("inventory")}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => navigate({ to: "/device" })}><MonitorSmartphone />{t("devicePage")}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => navigate({ to: "/device" })}><MonitorSmartphone />{t("switchDevice")}</DropdownMenuItem>
             {user && (
               <>
                 <DropdownMenuSeparator />

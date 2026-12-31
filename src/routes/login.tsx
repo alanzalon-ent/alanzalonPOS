@@ -14,7 +14,14 @@ import {
   replacePosState,
   stationEffectiveProductIds,
 } from "@/lib/pos-store";
-import { devicePath, stationDevice, type DeviceKind } from "@/lib/device";
+import {
+  clearSavedDevices,
+  customerDisplayScopeForStation,
+  devicePath,
+  saveCustomerDisplay,
+  stationDevice,
+  type DeviceKind,
+} from "@/lib/device";
 import {
   fetchLocalSnapshot,
   isValidPairingCode,
@@ -71,12 +78,16 @@ function Login() {
     setBusy(true);
     try {
       if (mode === "signin") {
-        await signIn(email.trim(), password);
+        const data = await signIn(email.trim(), password);
+        // No device picker: a fresh log in is the Cashier (local
+        // server). Forget any display choice the old picker saved.
+        if (data.user) clearSavedDevices(data.user.id);
         playPartnershipSplash();
         navigate({ to: "/" });
       } else {
         const data = await signUp(email.trim(), password);
         if (data.session) {
+          if (data.user) clearSavedDevices(data.user.id);
           playPartnershipSplash();
           navigate({ to: "/" });
         } else {
@@ -118,6 +129,11 @@ function Login() {
     if (!snapshot || !endpoint) return;
     saveLocalEndpoint(snapshot.businessId, `${endpoint.host}:${endpoint.port}`);
     saveLocalCodeOverride(snapshot.businessId, codeInput);
+    // The explicit pick wins over any earlier toggle state.
+    saveCustomerDisplay(
+      customerDisplayScopeForStation(snapshot.businessId),
+      device === "customer",
+    );
     saveStationSession({
       businessId: snapshot.businessId,
       storeName: snapshot.store?.name ?? "",
